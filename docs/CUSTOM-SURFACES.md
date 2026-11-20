@@ -1,8 +1,9 @@
 # Creating a custom touch surface
 
 A **touch surface** is what an audience member's phone shows on its *Jouer /
-Play* tab, and what it sends when they touch it. puara-server ships three:
-the coloured `regions`, a `gamepad` and an `xy-pad`. This guide walks you
+Play* tab, and what it sends when they touch it. puara-server ships four:
+the coloured `regions`, a `gamepad`, the cut-down `domedoom` controller and an
+`xy-pad`. This guide walks you
 through making your own, from a single button to a 2×2 pad grid with its own
 dashboard settings, in about half an hour.
 
@@ -100,7 +101,7 @@ export default {
 Save it. The server's terminal prints the new list:
 
 ```
-Touch surfaces: regions (built in), gamepad, xy-pad, hello (local)
+Touch surfaces: regions (built in), domedoom, gamepad, xy-pad, hello (local)
 ```
 
 On the dashboard, pick **Hello — hello (local)** in the *Touch surface* panel.

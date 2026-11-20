@@ -310,6 +310,8 @@ What the phone draws is chosen live in the dashboard's *Touch surface* panel
 - **`gamepad`** — a game controller, modelled on an emulator's touchscreen
   overlay (DuckStation's): d-pad and face buttons under the thumbs, two
   analogue sticks, L1/L2/R1/R2 at the top, Select/Start in the middle.
+- **`domedoom`** — the controller for Domedoom: the PlayStation pad cut down
+  to the left stick, □ ✕ ○, L1, R1 and Start, tiled over the whole screen.
 - **`xy-pad`** — one big pad: the finger's position and whether it is down. The
   smallest complete example, meant to be copied.
 - **anything in `surfaces/local/`** — your own. Every surface except the
@@ -358,6 +360,20 @@ The gamepad in detail ([`surfaces/gamepad.js`](surfaces/gamepad.js)):
   buttons presses both, and between two d-pad arms gives the diagonal. A stick
   is grabbed from a little outside its base and held until the finger lifts.
 
+Domedoom's controller ([`surfaces/domedoom.js`](surfaces/domedoom.js)) keeps
+the gamepad's names, so a patch moves from one to the other by changing the
+surface segment of the address:
+
+- `/puara/audience/<id>/domedoom/<button> i` for `south` (✕), `east` (○),
+  `west` (□), `l1`, `r1`, `start`, and `/puara/audience/<id>/domedoom/stick/left
+  ff` in −1..1, +y down.
+- Every pixel of the screen belongs to a control: L1, Start and R1 across the
+  top, the stick's area on the left, □ ○ over ✕ on the right. A thumb on the
+  line between two face buttons presses both; fingers slide between buttons.
+- **stick** — `floating` (default): the stick is centred wherever the thumb
+  lands in its area, so it never starts off-centre; `fixed`: a large stick in
+  the middle of the area.
+
 **Upgrading from namespace 0.5.0:** the gamepad's addresses are unchanged. In
 `config/puara.yaml`, `streams.gamepad` is now `streams.surface` and
 `touch.gamepadStyle` is now `touch.surfaces.gamepad.style`; the old keys are
@@ -401,6 +417,7 @@ src/
     ├── strings.js            # FR/EN UI strings
     └── load-puara-config.js  # config/puara.yaml loader (node side)
 surfaces/                     # touch surface plugins — guide in surfaces/README.md
+├── domedoom.js               # the Domedoom controller (+ domedoom/domedoom.css)
 ├── gamepad.js                # the virtual gamepad (+ gamepad/: geometry, view, css)
 ├── xy-pad.js                 # the smallest complete example
 └── local/                    # your own surfaces, ignored by git

@@ -1,0 +1,92 @@
+/*
+ * domedoom surface — the look. Positions and sizes are inline px from
+ * domedoomLayout() in ../domedoom.js; this is only how things are drawn.
+ *
+ * Plain CSS, no nesting, so it works on the older phones an audience brings.
+ * Same discipline as the gamepad: outlines and faint fills on black, and the
+ * pressed state takes light away instead of adding it — a few hundred of these
+ * screens are a light source inside the dome. Classes are prefixed `dd-` so
+ * this sheet and the gamepad's can both be loaded on one page.
+ */
+
+.domedoom {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  --dd-line: rgba(255, 255, 255, 0.3);
+  --dd-fill: rgba(255, 255, 255, 0.06);
+  --dd-ink: rgba(255, 255, 255, 0.78);
+}
+.domedoom > div {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  color: var(--dd-ink);
+}
+.domedoom .dd-button {
+  border: 2px solid var(--dd-line);
+  background-color: var(--dd-fill);
+  border-radius: var(--dd-radius, 14px);
+  transition: transform 60ms ease-out, opacity 60ms linear;
+}
+.domedoom .dd-button span {
+  font-weight: bold;
+  line-height: 1;
+  letter-spacing: 0.04em;
+}
+.domedoom .dd-button svg {
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 0.17;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.domedoom .dd-button.pressed {
+  transform: scale(0.95);
+  opacity: 0.4;
+}
+.domedoom .dd-south {
+  color: #7ea6f2;
+}
+.domedoom .dd-east {
+  color: #ee7d7d;
+}
+.domedoom .dd-west {
+  color: #e79acd;
+}
+/* the stick's whole area: dashed, since it is a place to put a thumb rather
+   than a button to press */
+.domedoom .dd-zone {
+  border: 2px dashed rgba(255, 255, 255, 0.16);
+  border-radius: var(--dd-radius, 14px);
+  background-color: rgba(255, 255, 255, 0.02);
+}
+.domedoom .dd-stick {
+  border-radius: 50%;
+  border: 2px solid var(--dd-line);
+  background-color: rgba(255, 255, 255, 0.03);
+  will-change: transform;
+}
+.domedoom .dd-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  background-color: rgba(255, 255, 255, 0.1);
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .domedoom .dd-button {
+    transition: none;
+  }
+}

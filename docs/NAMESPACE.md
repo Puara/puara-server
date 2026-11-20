@@ -331,6 +331,25 @@ Stick clicks (10/11) and home (16) have no touch control.
   three decimals of resolution. A stick is held by the finger that grabbed it
   until that finger lifts, wherever it travels.
 
+### `domedoom` — the Domedoom controller
+
+Shipped as [`surfaces/domedoom.js`](../surfaces/domedoom.js): the PlayStation
+pad cut down to the left stick, three face buttons, L1, R1 and Start, tiled over
+the whole screen. Names and conventions are the gamepad's, so a patch follows
+from one to the other by changing the surface segment.
+
+| address | types | value |
+|---|---|---|
+| `/puara/audience/<id>/domedoom/<button>` | `i` | `1` on press, `0` on release, for `south` (✕), `east` (○), `west` (□), `l1`, `r1`, `start` |
+| `/puara/audience/<id>/domedoom/stick/left` | `ff` | x, y in −1..1, **+y down**; same dead zone and resolution as the gamepad's sticks |
+
+- The `stick` param picks where the stick's centre is: `floating` (default),
+  wherever the thumb lands in the stick's area; `fixed`, the middle of the
+  area. Either way the first finger to land in the area holds the stick until
+  it lifts.
+- A thumb on the line between two face buttons presses both; fingers slide
+  from button to button without lifting.
+
 ### `xy-pad` — one pad
 
 Shipped as [`surfaces/xy-pad.js`](../surfaces/xy-pad.js), the smallest complete

@@ -106,6 +106,8 @@ touch:
   #   regions = the coloured split above (built in)
   #   gamepad = a virtual game controller (d-pad, face buttons, two sticks,
   #             shoulders, select/start), like an emulator's touch overlay
+  #   domedoom = the controller for Domedoom: left stick, □ ✕ ○, L1, R1,
+  #             start, tiled over the whole screen
   #   xy-pad  = one big pad: finger position and press
   #   or the name of any file in surfaces/ or surfaces/local/ (your own
   #   surfaces — see surfaces/README.md). An unknown name falls back to
@@ -123,6 +125,10 @@ touch:
       # playstation (✕ ○ □ △) or xbox (A B X Y). The look only — OSC names are
       # positional (south/east/west/north), so patches survive a switch.
       style: playstation
+    domedoom:
+      # floating = the stick is centred wherever the thumb lands in its area;
+      # fixed = a large stick in the middle of the area.
+      stick: floating
 
   # On-screen confirmation of a touch: a thin ring under the finger, brightening
   # once the payload has actually left the phone, and the pressed region dimmed.

@@ -6,7 +6,7 @@ all, and switching applies live to every phone.
 
 | Folder | What goes there |
 |---|---|
-| `surfaces/` | the surfaces shipped with puara-server: `gamepad.js`, `xy-pad.js` |
+| `surfaces/` | the surfaces shipped with puara-server: `domedoom.js`, `gamepad.js`, `xy-pad.js` |
 | `surfaces/local/` | **your own.** Ignored by git, so a work in progress stays on your machine until you contribute it. A file here with the same name as a shipped one replaces it. |
 
 `regions`, the coloured split, is built in rather than a file: it defines
@@ -142,6 +142,10 @@ working.
   [`gamepad/`](gamepad/) imported relatively, its own stylesheet, a custom
   `format()` for the Data tab, multi-touch with fingers sliding between
   buttons.
+- [`domedoom.js`](domedoom.js) — a controller cut down to seven controls
+  tiled over the whole screen, in one self-contained file (plus
+  [`domedoom/domedoom.css`](domedoom/domedoom.css)): the one to copy for a
+  game that needs a few big buttons and a stick.
 
 ## Contributing one back
 
