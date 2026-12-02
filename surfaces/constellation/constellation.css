@@ -1,0 +1,88 @@
+/*
+ * constellation surface — the look. Layout fractions are inline from
+ * ../constellation.js; this is only how things are drawn.
+ *
+ * Plain CSS, no nesting, so it works on the older phones an audience brings.
+ * Outlines in the team colour on black, and the pressed state takes light away
+ * instead of adding it: a few hundred of these screens are a light source
+ * inside the dome. Classes are prefixed `cst-`.
+ */
+
+.cst {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  color: var(--team);
+  font-family: inherit;
+}
+.cst > div {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.cst strong {
+  display: block;
+  font-size: 1.6rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.cst-hint {
+  display: block;
+  margin-top: 0.4rem;
+  font-size: 0.95rem;
+  opacity: 0.65;
+}
+.cst-centre {
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 2px solid var(--team);
+  text-align: center;
+}
+.cst-grab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.cst-reticle {
+  width: 42vmin;
+  height: 42vmin;
+  margin-bottom: 1.2rem;
+  border: 3px solid var(--team);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 14px rgba(0, 0, 0, 1), inset 0 0 0 16px var(--team);
+}
+.cst-fractions {
+  bottom: 0;
+  border-top: 2px solid var(--team);
+}
+.cst-fraction {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 25%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
+  font-size: 1.2rem;
+  opacity: 0.45;
+}
+.cst-fraction.is-on {
+  opacity: 1;
+  font-weight: bold;
+  box-shadow: inset 0 -6px 0 var(--team);
+}
+.cst .is-down {
+  opacity: 0.35;
+}

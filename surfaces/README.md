@@ -6,7 +6,7 @@ all, and switching applies live to every phone.
 
 | Folder | What goes there |
 |---|---|
-| `surfaces/` | the surfaces shipped with puara-server: `domedoom.js`, `gamepad.js`, `xy-pad.js` |
+| `surfaces/` | the surfaces shipped with puara-server: `constellation.js`, `domedoom.js`, `gamepad.js`, `xy-pad.js` |
 | `surfaces/local/` | **your own.** Ignored by git, so a work in progress stays on your machine until you contribute it. A file here with the same name as a shipped one replaces it. |
 
 `regions`, the coloured split, is built in rather than a file: it defines
@@ -107,6 +107,9 @@ surface cannot import itself — it is loaded at runtime, not bundled:
 
 - `ctx.html`, `ctx.svg`, `ctx.nothing` — [lit](https://lit.dev)'s templates
 - `ctx.params()` — this surface's current param values
+- `ctx.zone()` — the phone's zone, `{ name, index }`: the name from its QR code
+  (`default` without one) and its index in `zones` of `config/puara.yaml`
+  (`-1` when it is not listed, and on the dashboard preview)
 
 It returns an object:
 
@@ -142,6 +145,9 @@ working.
   [`gamepad/`](gamepad/) imported relatively, its own stylesheet, a custom
   `format()` for the Data tab, multi-touch with fingers sliding between
   buttons.
+- [`constellation.js`](constellation.js) — a pointer for the dome-constellation
+  game: it listens to `deviceorientation` itself to aim with the phone, and
+  colours itself by `ctx.zone()`.
 - [`domedoom.js`](domedoom.js) — a controller cut down to seven controls
   tiled over the whole screen, in one self-contained file (plus
   [`domedoom/domedoom.css`](domedoom/domedoom.css)): the one to copy for a
