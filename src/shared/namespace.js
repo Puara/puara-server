@@ -1,6 +1,11 @@
 // Single source of truth for the OSC namespace — the contract lives in
 // docs/NAMESPACE.md and must match this file exactly.
 
+// 0.7.0 — per-device `zone` (`s i`: the zone the phone joined from its QR code,
+// and that zone's index in the configured list, -1 for one that is not listed),
+// sent right after `status 1`. With `announceInterval` set, the bridge repeats
+// the meta block and every connected phone's `status 1` and `zone`, so a
+// consumer started after the phones joined still learns them. Additive.
 // 0.6.0 — touch surfaces are plugins (surfaces/*.js). Each one's outputs go out
 // as `<id>/<surface>/<output>` per device and `global/<surface>/<output>` (mean
 // of a value) or `global/<surface>/<output>/count` (phones pressing a button)
@@ -24,7 +29,7 @@
 // 0.2.0 — `shake` changed from an event float to a continuous 3-axis energy
 // signal (puara-gestures semantics) and `jab` took over the old behaviour;
 // jab/brush/rub/button and multi-touch addresses added.
-export const NAMESPACE_VERSION = '0.6.0';
+export const NAMESPACE_VERSION = '0.7.0';
 
 const ROOT = '/puara/audience';
 
@@ -56,6 +61,8 @@ export const device = {
   touchPoint: (id, n) => `${ROOT}/${id}/touch/${n}`,
   tap: id => `${ROOT}/${id}/tap`,
   status: id => `${ROOT}/${id}/status`,
+  // `s i` — the phone's zone and its index in the configured zones
+  zone: id => `${ROOT}/${id}/zone`,
   // index of the touch-surface sub-area under the primary finger, -1 on release
   region: id => `${ROOT}/${id}/region`,
   // puara-gestures descriptors

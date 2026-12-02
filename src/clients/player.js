@@ -133,6 +133,7 @@ async function main($container) {
   });
 
   const global = await client.stateManager.attach('global');
+  const zoneInfo = () => ({ name: zone, index: (global.get('zones') || []).indexOf(zone) });
 
   keepAwake();
 
@@ -453,7 +454,7 @@ async function main($container) {
         return;
       }
       plugin = { entry, definition, instance: null };
-      plugin.instance = createSurface(definition, pluginParams);
+      plugin.instance = createSurface(definition, pluginParams, { zone: zoneInfo });
       pluginStatus = 'ready';
       renderApp();
     } catch (err) {

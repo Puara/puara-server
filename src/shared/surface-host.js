@@ -57,7 +57,11 @@ export function loadSurfaceModule(entry) {
   return pending;
 }
 
-// `params` is a function returning the surface's current values.
-export function createSurface(definition, params) {
-  return definition.create({ html, svg, nothing, params });
+const NO_ZONE = () => ({ name: 'default', index: -1 });
+
+// `params` is a function returning the surface's current values, `zone` one
+// returning the phone's zone ({ name, index }, index -1 when it is not one of
+// the configured zones, as on the dashboard preview).
+export function createSurface(definition, params, { zone = NO_ZONE } = {}) {
+  return definition.create({ html, svg, nothing, params, zone });
 }

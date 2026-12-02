@@ -11,6 +11,11 @@ sensorRate: 100
 # Aggregate computation / OSC emission tick of the bridge, in Hz.
 bridgeTick: 30
 
+# Seconds between repeats of the meta block and of every connected phone's
+# `status 1` and `zone`, so a piece started after the audience joined still
+# learns who is there and in which zone. 0 sends them only when they change.
+announceInterval: 5
+
 # Emit per-device raw streams (/puara/audience/<id>/...). At audience scale
 # disable and keep only aggregates + events.
 emitRaw: true
@@ -195,6 +200,9 @@ nativeGestures:
 
 # Dome sections. Each zone gets its own QR code (player URL + ?zone=<name>).
 # A plain QR (no param) lands in "default".
+# dome-constellation plays one team per zone, in this order, up to 8 (team
+# colours blue, rose, amber, lime, violet, teal, gold, red), e.g.
+#   zones: [blue, rose, amber, lime]
 zones:
   - north
   - east

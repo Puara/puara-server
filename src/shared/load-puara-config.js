@@ -11,6 +11,9 @@ import { TIMESTAMP_LEVELS } from './namespace.js';
 const DEFAULTS = {
   sensorRate: 100,
   bridgeTick: 30,
+  // seconds between repeats of the meta block and each phone's status and
+  // zone, for consumers that start late; 0 sends them once, on change
+  announceInterval: 5,
   emitRaw: true,
   // 'off' | 'bridge' — see src/shared/namespace.js and docs/NAMESPACE.md
   timestamps: 'off',

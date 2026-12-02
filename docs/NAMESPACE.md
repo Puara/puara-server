@@ -1,4 +1,4 @@
-# OSC Namespace — `/puara/audience` (v0.6.0)
+# OSC Namespace — `/puara/audience` (v0.7.0)
 
 This document is the **contract** between the puara-bridge and everything
 downstream (ossia score, SpatGRIS, piece logic). The single source of truth in
@@ -12,11 +12,13 @@ Transport: **UDP**, destinations configured in
 
 ## Meta
 
-Sent once at bridge startup, `connected` also on every join/leave.
+Sent at bridge startup and again every `announceInterval` seconds (5 by
+default, `0` for startup only), so a consumer started later still receives
+them. `connected` also goes out on every join and leave.
 
 | address | types | value |
 |---|---|---|
-| `/puara/audience/meta/version` | `s` | namespace version, e.g. `"0.6.0"` |
+| `/puara/audience/meta/version` | `s` | namespace version, e.g. `"0.7.0"` |
 | `/puara/audience/meta/connected` | `i` | connected player count |
 | `/puara/audience/meta/zones` | `i` | configured zone count |
 
@@ -54,6 +56,12 @@ hold. `streams.touch: false` likewise leaves `global/touchcount` at `0`.
 | `/puara/audience/<id>/touch/<n>` | `ff` | pointer `n` (0-based, ordered by pointerId), normalized x, y |
 | `/puara/audience/<id>/tap` | `i` | bang-style, always `1` |
 | `/puara/audience/<id>/status` | `i` | `1` on connect, `0` on disconnect — **always emitted**, regardless of `emitRaw` |
+| `/puara/audience/<id>/zone` | `si` | the zone the phone joined from (its QR code, `default` without one) and that zone's index in `zones` of `config/puara.yaml`, `-1` when it is not listed; right after `status 1`, **always emitted** |
+
+With `announceInterval` above 0 the bridge repeats `status 1` and `zone` for
+every connected phone at that interval, so a consumer started after the phones
+joined can rebuild its list of players and their zones. A repeated `status 1`
+means the phone is still there.
 
 Events (`tap`, `status`) are always emitted, in every `interactionMode` — they
 are the scalable interaction primitives.
@@ -349,6 +357,25 @@ from one to the other by changing the surface segment.
   it lifts.
 - A thumb on the line between two face buttons presses both; fingers slide
   from button to button without lifting.
+
+### `constellation` — the dome-constellation controller
+
+Shipped as [`surfaces/constellation.js`](../surfaces/constellation.js) for the
+[dome-constellation](https://github.com/edumeneses/dome-constellation) game.
+The phone is a pointer: its top edge aims a cursor on the dome. A CENTRE strip
+at the top, a GRAB area in the middle and four send fractions at the bottom
+tile the screen. The surface takes the colour of the team at its zone's index.
+
+| address | types | value |
+|---|---|---|
+| `/puara/audience/<id>/constellation/aim` | `ff` | yaw, pitch in degrees of the phone's top edge, rounded to 0.1. Pitch is absolute (0 level, 90 straight up). Yaw is clockwise seen from above, relative to the heading the browser started from |
+| `/puara/audience/<id>/constellation/grab` | `i` | `1` while a finger is on the GRAB area |
+| `/puara/audience/<id>/constellation/centre` | `i` | `1` while a finger is on the CENTRE strip; the game maps the current yaw to the player's home world |
+| `/puara/audience/<id>/constellation/fraction` | `f` | the chosen send fraction, `0.25`, `0.5`, `0.75` or `1` |
+
+- Phones report a relative heading (iOS and Android alike), so yaw only means
+  something after CENTRE. Pitch comes from gravity and needs no calibration.
+- Hold the phone upright, screen toward you, top edge toward the dome.
 
 ### `xy-pad` — one pad
 

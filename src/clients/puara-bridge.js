@@ -304,8 +304,16 @@ async function bootstrap() {
     }
   });
 
+  // The zone the phone joined from (its QR code) and that zone's place in the
+  // configured list, which is what a piece maps to teams or sides.
+  function emitZone(player) {
+    const name = player.get('zone');
+    enqueueDevice(device.zone(player.get('id')), name, i(globalState.get('zones').indexOf(name)));
+  }
+
   players.onAttach(player => {
     enqueueDevice(device.status(player.get('id')), i(1));
+    emitZone(player);
     enqueue(meta.connected(), i(players.size));
   });
 
@@ -580,9 +588,24 @@ async function bootstrap() {
 
   setInterval(() => bridgeStatus.set(drainStats()), 1000);
 
-  enqueue(meta.version(), NAMESPACE_VERSION);
-  enqueue(meta.zones(), i(globalState.get('zones').length));
-  enqueue(meta.connected(), i(players.size));
+  function announce() {
+    enqueue(meta.version(), NAMESPACE_VERSION);
+    enqueue(meta.zones(), i(globalState.get('zones').length));
+    enqueue(meta.connected(), i(players.size));
+  }
+  announce();
+
+  // A consumer started after the phones joined never saw their `status` and
+  // `zone`: repeat them, with the meta block, every `announceInterval` seconds.
+  if (puara.announceInterval > 0) {
+    setInterval(() => {
+      announce();
+      players.forEach(player => {
+        enqueueDevice(device.status(player.get('id')), i(1));
+        emitZone(player);
+      });
+    }, puara.announceInterval * 1000);
+  }
 
   console.log(`> puara-bridge online — namespace v${NAMESPACE_VERSION}, tick ${puara.bridgeTick} Hz`);
   console.log(`  timestamps: ${globalState.get('timestamps')}`);
