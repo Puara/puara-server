@@ -1,11 +1,13 @@
 // constellation — the controller for dome-constellation, a capture game played
 // on the whole dome. The phone is a pointer: its top edge aims a cursor at the
-// worlds on the dome, and the screen holds three controls.
+// worlds on the dome, and the screen holds four controls.
 //
-//   ┌───────────────────────────────┐
-//   │  CENTRE (aim at your home     │
-//   │  world, tap)                  │
-//   ├───────────────────────────────┤
+//   ┌───────────────┬───────────────┐
+//   │ ALIGN (hold,  │ CENTRE (aim   │
+//   │ point at your │ at your home  │
+//   │ cursor, let   │ world, tap)   │
+//   │ go)           │               │
+//   ├───────────────┴───────────────┤
 //   │                               │
 //   │             GRAB              │
 //   │   hold on your world, aim,    │
@@ -23,12 +25,16 @@
 //   /puara/audience/<id>/constellation/aim       ff  yaw, pitch in degrees
 //   /puara/audience/<id>/constellation/grab      i   1 while held
 //   /puara/audience/<id>/constellation/centre    i   1 while held
+//   /puara/audience/<id>/constellation/align     i   1 while held
 //   /puara/audience/<id>/constellation/fraction  f   0.25, 0.5, 0.75 or 1
 //
 // `aim` is where the phone's top edge points. Pitch is absolute (0 level, 90
 // straight up). Yaw is clockwise seen from above, from whatever heading the
 // browser started from: phones report a relative heading, so the game turns it
-// into a dome azimuth when the player taps CENTRE.
+// into a dome azimuth when the player taps CENTRE. ALIGN corrects the rest
+// (drift, a seat away from the centre): the game holds the cursor still while
+// ALIGN is down, the player points the phone at it, and letting go maps the
+// phone's aim onto it, in azimuth and in elevation.
 
 const TEAM_COLOURS = ['#59c4ff', '#ff76c4', '#ffbf45', '#aaff81', '#da95ff', '#59f9ed', '#fff36c', '#ff957c'];
 const FRACTIONS = [0.25, 0.5, 0.75, 1];
@@ -69,7 +75,7 @@ function aimOf({ alpha, beta }) {
 
 function controlAt(x, y, width, height) {
   if (y < height * TOP) {
-    return 'centre';
+    return x < width / 2 ? 'align' : 'centre';
   }
   if (y >= height * BOTTOM) {
     return `fraction-${Math.min(3, Math.floor((x / width) * 4))}`;
@@ -92,12 +98,15 @@ export default {
     aim: { type: 'value', size: 2 },
     grab: { type: 'button' },
     centre: { type: 'button' },
+    align: { type: 'button' },
     fraction: { type: 'value', size: 1 },
   },
 
   format({ outputs }) {
     const [yaw, pitch] = outputs.aim || [0, 0];
-    const held = [outputs.grab ? 'GRAB' : '', outputs.centre ? 'CENTRE' : ''].filter(Boolean).join(' ');
+    const held = [outputs.grab ? 'GRAB' : '', outputs.align ? 'ALIGN' : '', outputs.centre ? 'CENTRE' : '']
+      .filter(Boolean)
+      .join(' ');
     return `aim ${Number(yaw).toFixed(0)}° ${Number(pitch).toFixed(0)}°  ${held || '—'}  ${Math.round((outputs.fraction || 0) * 100)} %`;
   },
 
@@ -116,6 +125,9 @@ export default {
         const hint = text => (p.hints ? html`<span class="cst-hint">${text}</span>` : nothing);
         return html`
           <div class="cst" style="--team:${colour}; opacity:${p.dim};">
+            <div class="cst-align ${pressed('align') ? 'is-down' : ''}" style="height:${TOP * 100}%;">
+              <strong>ALIGN</strong>${hint('hold, point at your cursor, let go')}
+            </div>
             <div class="cst-centre ${pressed('centre') ? 'is-down' : ''}" style="height:${TOP * 100}%;">
               <strong>CENTRE</strong>${hint('aim at your home world and tap')}
             </div>
@@ -165,6 +177,7 @@ export default {
           aim: aimOf(orientation),
           grab: held('grab') ? 1 : 0,
           centre: held('centre') ? 1 : 0,
+          align: held('align') ? 1 : 0,
           fraction,
         };
       },

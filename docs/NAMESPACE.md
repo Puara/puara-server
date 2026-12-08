@@ -362,19 +362,21 @@ from one to the other by changing the surface segment.
 
 Shipped as [`surfaces/constellation.js`](../surfaces/constellation.js) for the
 [dome-constellation](https://github.com/edumeneses/dome-constellation) game.
-The phone is a pointer: its top edge aims a cursor on the dome. A CENTRE strip
-at the top, a GRAB area in the middle and four send fractions at the bottom
-tile the screen. The surface takes the colour of the team at its zone's index.
+The phone is a pointer: its top edge aims a cursor on the dome. ALIGN and
+CENTRE share the strip at the top, a GRAB area fills the middle and four send
+fractions sit at the bottom. The surface takes the colour of the team at its zone's index.
 
 | address | types | value |
 |---|---|---|
 | `/puara/audience/<id>/constellation/aim` | `ff` | yaw, pitch in degrees of the phone's top edge, rounded to 0.1. Pitch is absolute (0 level, 90 straight up). Yaw is clockwise seen from above, relative to the heading the browser started from |
 | `/puara/audience/<id>/constellation/grab` | `i` | `1` while a finger is on the GRAB area |
-| `/puara/audience/<id>/constellation/centre` | `i` | `1` while a finger is on the CENTRE strip; the game maps the current yaw to the player's home world |
+| `/puara/audience/<id>/constellation/centre` | `i` | `1` while a finger is on CENTRE. The game maps the current yaw to the player's home world |
+| `/puara/audience/<id>/constellation/align` | `i` | `1` while a finger is on ALIGN. The game holds the cursor still, and on release maps the phone's current aim onto it (azimuth and elevation) |
 | `/puara/audience/<id>/constellation/fraction` | `f` | the chosen send fraction, `0.25`, `0.5`, `0.75` or `1` |
 
 - Phones report a relative heading (iOS and Android alike), so yaw only means
-  something after CENTRE. Pitch comes from gravity and needs no calibration.
+  something after CENTRE. Pitch comes from gravity. ALIGN corrects what is
+  left, such as gyroscope drift or a seat far from the centre of the dome.
 - Hold the phone upright, screen toward you, top edge toward the dome.
 
 ### `xy-pad` — one pad
