@@ -378,6 +378,10 @@ fractions sit at the bottom. The surface takes the colour of the team at its zon
   something after CENTRE. Pitch comes from gravity. ALIGN corrects what is
   left, such as gyroscope drift or a seat far from the centre of the dome.
 - Hold the phone upright, screen toward you, top edge toward the dome.
+- The phone shows French first with the English under it (ALIGNER / ALIGN,
+  CENTRER / CENTRE). The `language` param shows one of the two instead
+  (`fr+en`, `fr`, `en`). The middle of the screen shows the zone's name, so
+  name the zones in French, or in both languages. The OSC names stay in English.
 
 ### `xy-pad` — one pad
 

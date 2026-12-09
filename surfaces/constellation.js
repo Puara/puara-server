@@ -3,19 +3,24 @@
 // worlds on the dome, and the screen holds four controls.
 //
 //   ┌───────────────┬───────────────┐
-//   │ ALIGN (hold,  │ CENTRE (aim   │
-//   │ point at your │ at your home  │
-//   │ cursor, let   │ world, tap)   │
+//   │ ALIGNER       │ CENTRER       │
+//   │ (hold, point  │ (aim at your  │
+//   │ at your       │ home world,   │
+//   │ cursor, let   │ tap)          │
 //   │ go)           │               │
 //   ├───────────────┴───────────────┤
 //   │                               │
-//   │             GRAB              │
+//   │     zone name (or SAISIR)     │
 //   │   hold on your world, aim,    │
 //   │   release on the target       │
 //   │                               │
 //   ├───────┬───────┬───────┬───────┤
 //   │  25 % │  50 % │  75 % │ 100 % │
 //   └───────┴───────┴───────┴───────┘
+//
+// Every word on the phone comes from WORDS, French first for the SAT audience
+// in Québec, with the English under it (the `language` param shows one of the
+// two instead). The OSC names stay in English.
 //
 // The team is the phone's zone (the QR code it was scanned from): the surface
 // takes the colour of the team at the zone's index in config/puara.yaml, and
@@ -41,19 +46,49 @@ const FRACTIONS = [0.25, 0.5, 0.75, 1];
 const TOP = 0.16;
 const BOTTOM = 0.84;
 const DEG = Math.PI / 180;
+const NBSP = '\u00a0';
+
+const WORDS = {
+  align: { fr: 'Aligner', en: 'Align' },
+  centre: { fr: 'Centrer', en: 'Centre' },
+  grab: { fr: 'Saisir', en: 'Grab' },
+  alignHint: { fr: 'maintenez, visez votre curseur, relâchez', en: 'hold, point at your cursor, let go' },
+  centreHint: { fr: 'visez votre monde d’origine et touchez', en: 'aim at your home world and tap' },
+  grabHint: {
+    fr: 'maintenez sur votre monde, visez, relâchez sur la cible',
+    en: 'hold on your world, aim, release on the target',
+  },
+  noSensor: { fr: 'autorisez l’accès au mouvement pour viser', en: 'allow motion access to aim' },
+  needsHttps: { fr: 'la visée exige une adresse https', en: 'aiming needs an https address' },
+};
+
+// [main, second]: the line in the main language and, in 'fr+en', the English
+// one shown smaller under it
+function wordsFor(key, language) {
+  const entry = WORDS[key];
+  if (language === 'en') {
+    return [entry.en, null];
+  }
+  return [entry.fr, language === 'fr' ? null : entry.en];
+}
 
 // One listener per page: create() runs again whenever the surface is
-// reloaded, and the latest reading is all any instance needs.
+// reloaded, and the latest reading is all any instance needs. `onSeen` runs at
+// the first reading: nothing re-renders the surface then, and the warning
+// drawn before it has to go.
 function orientationSource() {
   if (!window.__constellationOrientation) {
-    const state = { alpha: 0, beta: 0, seen: false };
+    const state = { alpha: 0, beta: 0, seen: false, onSeen: null };
     window.addEventListener('deviceorientation', e => {
       if (e.alpha == null && e.beta == null) {
         return;
       }
       state.alpha = e.alpha || 0;
       state.beta = e.beta || 0;
-      state.seen = true;
+      if (!state.seen) {
+        state.seen = true;
+        state.onSeen?.();
+      }
     });
     window.__constellationOrientation = state;
   }
@@ -90,6 +125,7 @@ export default {
 
   params: {
     fraction: { type: 'enum', list: ['25', '50', '75', '100'], default: '50', label: 'starting send fraction (%)' },
+    language: { type: 'enum', list: ['fr+en', 'fr', 'en'], default: 'fr+en', label: 'language on the phone' },
     hints: { type: 'boolean', default: true, label: 'show instructions' },
     dim: { type: 'number', min: 0.2, max: 1, step: 0.05, default: 0.6, label: 'brightness' },
   },
@@ -118,29 +154,45 @@ export default {
     let fraction = Number(params().fraction) / 100 || 0.5;
 
     const held = name => [...fingers.values()].includes(name);
+    let painted = null;
+    const hideWarning = () => {
+      painted?.querySelectorAll('.cst-warn').forEach(el => {
+        el.style.display = 'none';
+      });
+    };
+    orientation.onSeen = hideWarning;
 
     return {
       render({ params: p, feedback }) {
         const pressed = name => feedback && held(name);
-        const hint = text => (p.hints ? html`<span class="cst-hint">${text}</span>` : nothing);
+        const language = p.language || 'fr+en';
+        const title = key => {
+          const [main, second] = wordsFor(key, language);
+          return html`<strong>${main}</strong>${second ? html`<span class="cst-sub">${second}</span>` : nothing}`;
+        };
+        const lines = (key, cls) => {
+          const [main, second] = wordsFor(key, language);
+          return html`<span class="${cls}">${main}</span>${second ? html`<span class="${cls} cst-second">${second}</span>` : nothing}`;
+        };
+        const hint = key => (p.hints ? lines(key, 'cst-hint') : nothing);
         return html`
-          <div class="cst" style="--team:${colour}; opacity:${p.dim};">
+          <div class="cst cst-${language === 'fr+en' ? 'both' : 'one'}" style="--team:${colour}; opacity:${p.dim};">
             <div class="cst-align ${pressed('align') ? 'is-down' : ''}" style="height:${TOP * 100}%;">
-              <strong>ALIGN</strong>${hint('hold, point at your cursor, let go')}
+              ${title('align')}${hint('alignHint')}
             </div>
             <div class="cst-centre ${pressed('centre') ? 'is-down' : ''}" style="height:${TOP * 100}%;">
-              <strong>CENTRE</strong>${hint('aim at your home world and tap')}
+              ${title('centre')}${hint('centreHint')}
             </div>
             <div class="cst-grab ${pressed('grab') ? 'is-down' : ''}" style="top:${TOP * 100}%; bottom:${(1 - BOTTOM) * 100}%;">
               <div class="cst-reticle"></div>
-              <strong>${info.index >= 0 ? info.name : 'GRAB'}</strong>
-              ${hint('hold on your world, aim, release on the target')}
-              ${orientation.seen ? nothing : hint('no orientation sensor yet: allow motion access')}
+              ${info.index >= 0 ? html`<strong>${info.name}</strong>` : title('grab')}
+              ${hint('grabHint')}
+              ${orientation.seen ? nothing : lines(window.isSecureContext ? 'noSensor' : 'needsHttps', 'cst-warn')}
             </div>
             <div class="cst-fractions" style="height:${(1 - BOTTOM) * 100}%;">
               ${FRACTIONS.map((f, k) => html`
                 <div class="cst-fraction ${Math.abs(f - fraction) < 0.01 ? 'is-on' : ''}" style="left:${k * 25}%;">
-                  ${Math.round(f * 100)} %
+                  ${Math.round(f * 100)}${NBSP}%
                 </div>`)}
             </div>
           </div>`;
@@ -165,8 +217,12 @@ export default {
       },
 
       // the fraction is a value, so choosing one does not re-render: flip the
-      // highlight here instead
+      // highlight here instead, and drop the sensor warning once it answers
       paint(root) {
+        painted = root;
+        if (orientation.seen) {
+          hideWarning();
+        }
         root.querySelectorAll('.cst-fraction').forEach((el, k) => {
           el.classList.toggle('is-on', Math.abs(FRACTIONS[k] - fraction) < 0.01);
         });

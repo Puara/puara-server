@@ -32,11 +32,47 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
+.cst-sub {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
 .cst-hint {
   display: block;
   margin-top: 0.4rem;
   font-size: 0.95rem;
   opacity: 0.65;
+}
+/* the English line under the French one */
+.cst-hint.cst-second {
+  margin-top: 0.15rem;
+  font-style: italic;
+  opacity: 0.5;
+}
+.cst-warn.cst-second {
+  margin-top: 0.15rem;
+  font-style: italic;
+  opacity: 0.8;
+}
+.cst-warn {
+  display: block;
+  margin-top: 0.6rem;
+  font-size: 0.95rem;
+  font-weight: bold;
+}
+/* two languages in a sixth of the screen: smaller hints in the top strip */
+.cst-both > .cst-align .cst-hint,
+.cst-both > .cst-centre .cst-hint {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.15;
+}
+.cst-both > .cst-align .cst-hint.cst-second,
+.cst-both > .cst-centre .cst-hint.cst-second {
+  margin-top: 0.1rem;
 }
 .cst > .cst-align,
 .cst > .cst-centre {

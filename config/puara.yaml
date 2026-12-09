@@ -202,7 +202,8 @@ nativeGestures:
 # A plain QR (no param) lands in "default".
 # dome-constellation plays one team per zone, in this order, up to 8 (team
 # colours blue, rose, amber, lime, violet, teal, gold, red), e.g.
-#   zones: [blue, rose, amber, lime]
+#   zones: [bleu, rose, ambre, lime]
+# Its phones show the zone's name, so for a public show write it in French.
 zones:
   - north
   - east
