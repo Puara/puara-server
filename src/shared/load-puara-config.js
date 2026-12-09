@@ -128,14 +128,45 @@ function normalizeOscInput(value) {
   return { host: value.host || '0.0.0.0', port };
 }
 
+// `start.sh --bridge <host> --port <n>` (start.cmd -Bridge, -Port) reach the
+// bridge through PUARA_OSC_HOST and PUARA_OSC_PORT, which also work by hand
+// (PUARA_OSC_HOST=192.168.1.60 npm run bridge). They replace the host and the
+// port of the first OSC destination for this run. The YAML and any further
+// destination stay as they are.
+function applyOscOverride(destinations, env) {
+  const host = (env.PUARA_OSC_HOST || '').trim();
+  const rawPort = (env.PUARA_OSC_PORT || '').trim();
+  if (!host && !rawPort) {
+    return destinations;
+  }
+  const list = Array.isArray(destinations) && destinations.length > 0
+    ? destinations.map(entry => ({ ...entry }))
+    : [{ ...DEFAULTS.oscDestinations[0] }];
+  if (host) {
+    list[0].host = host;
+  }
+  if (rawPort) {
+    const port = Number(rawPort);
+    if (Number.isInteger(port) && port > 0 && port <= 65535) {
+      list[0].port = port;
+    } else {
+      console.warn(
+        `[puara] PUARA_OSC_PORT ${JSON.stringify(rawPort)} is not a usable port, ` +
+          `keeping ${list[0].port}`,
+      );
+    }
+  }
+  return list;
+}
+
 // Node-side only (server and puara-bridge). Browsers receive these values
 // through the `global` shared state.
-export function loadPuaraConfig(root = process.cwd()) {
+export function loadPuaraConfig(root = process.cwd(), env = process.env) {
   const pathname = path.join(root, 'config', 'puara.yaml');
 
   if (!fs.existsSync(pathname)) {
     console.warn(`[puara] no config/puara.yaml found, using defaults`);
-    return { ...DEFAULTS };
+    return { ...DEFAULTS, oscDestinations: applyOscOverride(DEFAULTS.oscDestinations, env) };
   }
 
   const parsed = YAML.parse(fs.readFileSync(pathname, 'utf-8')) || {};
@@ -158,6 +189,7 @@ export function loadPuaraConfig(root = process.cwd()) {
     ...parsed,
     timestamps: normalizeTimestamps(parsed.timestamps),
     oscInput: normalizeOscInput(parsed.oscInput),
+    oscDestinations: applyOscOverride(parsed.oscDestinations ?? DEFAULTS.oscDestinations, env),
     streams,
     gestures: { ...DEFAULTS.gestures, ...(parsed.gestures || {}) },
     nativeGestures: { ...DEFAULTS.nativeGestures, ...(parsed.nativeGestures || {}) },

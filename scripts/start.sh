@@ -12,8 +12,14 @@
 #   ./scripts/start.sh                  server + bridge
 #   ./scripts/start.sh --env default    plain HTTP, no certificate
 #   ./scripts/start.sh --no-bridge      server only
+#   ./scripts/start.sh --bridge <host>  send the OSC to <host> (IP or name)
+#   ./scripts/start.sh --port <n>       send the OSC to UDP port <n>
 #   ./scripts/start.sh --dump           also run oscdump on the first OSC port
 #   ./scripts/start.sh --serve-ca       only serve the mkcert root CA to phones
+#
+# --bridge and --port replace the host and the port of the first entry of
+# oscDestinations (config/puara.yaml) for this run and keep the other entries.
+# Give both to change both (--bridge 192.168.1.60 --port 9001).
 #
 set -euo pipefail
 
@@ -24,17 +30,52 @@ ENV_NAME=""
 RUN_BRIDGE=1
 RUN_DUMP=0
 SERVE_CA_ONLY=0
+OSC_HOST=""
+OSC_PORT_ARG=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --env) ENV_NAME="${2:?--env needs a name}"; shift 2 ;;
     --no-bridge) RUN_BRIDGE=0; shift ;;
+    --bridge)
+      # a missing host would otherwise swallow the next option as one
+      case "${2:-}" in
+        ''|-*) echo "--bridge needs a host (IP or name)" >&2; exit 2 ;;
+      esac
+      OSC_HOST="$2"; shift 2 ;;
+    --port) OSC_PORT_ARG="${2:?--port needs a UDP port number}"; shift 2 ;;
     --dump) RUN_DUMP=1; shift ;;
     --serve-ca) SERVE_CA_ONLY=1; shift ;;
-    -h|--help) sed -n '2,15p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    # the comment block at the top of this file, up to its first code line
+    -h|--help) awk 'NR > 1 { if (/^#/) print; else exit }' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
+
+# 1 to 65535, digits only. The length test keeps an overlong number away from
+# the arithmetic, where bash would wrap it.
+valid_port() {
+  case "$1" in ''|*[!0-9]*) return 1 ;; esac
+  [ "${#1}" -le 5 ] && [ "$((10#$1))" -ge 1 ] && [ "$((10#$1))" -le 65535 ]
+}
+
+if [ -n "$OSC_PORT_ARG" ] && ! valid_port "$OSC_PORT_ARG"; then
+  echo "--port needs a UDP port from 1 to 65535, got: ${OSC_PORT_ARG}" >&2
+  exit 2
+fi
+if [ "$RUN_BRIDGE" -eq 0 ] && [ -n "${OSC_HOST}${OSC_PORT_ARG}" ]; then
+  echo "--bridge and --port set where the bridge sends, and --no-bridge does not start it" >&2
+  exit 2
+fi
+
+# Read by the bridge and by the --dump port lookup below, both through
+# src/shared/load-puara-config.js.
+if [ -n "$OSC_HOST" ]; then
+  export PUARA_OSC_HOST="$OSC_HOST"
+fi
+if [ -n "$OSC_PORT_ARG" ]; then
+  export PUARA_OSC_PORT="$((10#$OSC_PORT_ARG))"
+fi
 
 case "$(uname -s)" in
   Linux|Darwin) ;;
@@ -133,10 +174,23 @@ if [ "$RUN_DUMP" -eq 1 ]; then
   if ! command -v oscdump >/dev/null 2>&1; then
     warn "oscdump not found (apt install liblo-tools, or brew install liblo) — skipping --dump"
   else
-    OSC_PORT="$(node -e "
-      import('./src/shared/load-puara-config.js')
-        .then(m => console.log(m.loadPuaraConfig().oscDestinations[0].port));
-    " 2>/dev/null || echo 9000)"
+    # the first destination as the bridge sees it, --bridge and --port included
+    DUMP_TARGET="$(node -e "
+      import('./src/shared/load-puara-config.js').then(m => {
+        const { host, port } = m.loadPuaraConfig().oscDestinations[0];
+        console.log(host + ' ' + port);
+      });
+    " 2>/dev/null || true)"
+    [ -n "$DUMP_TARGET" ] || DUMP_TARGET="127.0.0.1 9000"
+    DUMP_HOST="${DUMP_TARGET% *}"
+    OSC_PORT="${DUMP_TARGET##* }"
+    case "$DUMP_HOST" in
+      127.*|localhost|::1) ;;
+      *)
+        warn "oscdump listens on this machine and the first OSC destination is ${DUMP_HOST},"
+        warn "so it stays silent unless that host is this machine."
+        ;;
+    esac
     warn "oscdump binds UDP ${OSC_PORT} exclusively — ossia score cannot also"
     warn "listen there. Add a second entry to oscDestinations for both at once."
     info "Starting oscdump on ${OSC_PORT}"

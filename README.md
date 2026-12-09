@@ -173,8 +173,16 @@ lockfile with it.
 | *(none)* | `ENV=dev` (HTTPS) if `config/env-dev.yaml` exists, else `default` (HTTP) |
 | `--env <name>` (`-Env <name>`) | pick `config/env-<name>.yaml` explicitly |
 | `--no-bridge` (`-NoBridge`) | server only |
+| `--bridge <host>` (`-Bridge <host>`) | send the OSC to `<host>` (IP or name) for this run |
+| `--port <n>` (`-Port <n>`) | send the OSC to UDP port `<n>` for this run |
 | `--dump` (`-Dump`) | also run `oscdump` on the first configured OSC port |
 | `--serve-ca` (`-ServeCa`) | serve the mkcert root CA over HTTP :8001 so a phone can install it |
+
+`--bridge` and `--port` replace the host and the port of the first entry of
+`oscDestinations` in `config/puara.yaml`, leave the file and the other entries
+as they are, and combine (`--bridge 192.168.1.60 --port 9001`). They reach the
+bridge as the `PUARA_OSC_HOST` and `PUARA_OSC_PORT` environment variables,
+which also work by hand (`PUARA_OSC_HOST=192.168.1.60 npm run bridge`).
 
 Manual equivalent, if you prefer separate terminals:
 
@@ -189,7 +197,8 @@ npm run bridge     # in a second terminal: OSC bridge (after `npm run build`)
 - OSC out: UDP `127.0.0.1:9000` by default — verify with
   `oscdump 9000` or point ossia score at it. Only one process can bind that
   port: add a second entry to `oscDestinations` to feed a monitor and ossia at
-  the same time.
+  the same time. To send to another machine, set the `host` of that entry, or
+  start with `--bridge <host> --port <n>` for one run (see the flags above).
 - Emulate a crowd without phones: `http://127.0.0.1:8000/?emulate=10`.
 
 ### Connecting a real phone

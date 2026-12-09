@@ -2,6 +2,10 @@
 // on Windows), wait until the server listens and the bridge reports on the
 // addon, fetch the player and dashboard pages, then stop the whole tree.
 //
+// The script runs with --bridge/--port (-Bridge/-Port) set to a destination
+// that differs from the default 127.0.0.1:9000, and the bridge has to report
+// it, so the flag is checked end to end on every platform.
+//
 // REQUIRE_ADDON=1 fails the run when the bridge says the addon is unavailable.
 // On macOS, start.sh runs under /bin/bash — the 3.2 every Mac ships — rather
 // than whichever newer bash the runner put first on the PATH.
@@ -13,10 +17,15 @@ import https from 'node:https';
 const TIMEOUT_MS = 120_000;
 const requireAddon = process.env.REQUIRE_ADDON === '1';
 const windows = process.platform === 'win32';
+// `localhost`, so the host differs from the default and still reaches nothing
+const OSC_HOST = 'localhost';
+const OSC_PORT = '9123';
 
 const child = windows
-  ? spawn('cmd.exe', ['/d', '/c', 'scripts\\start.cmd'], { stdio: ['ignore', 'pipe', 'pipe'] })
-  : spawn(process.platform === 'darwin' ? '/bin/bash' : 'bash', ['scripts/start.sh'], {
+  ? spawn('cmd.exe', ['/d', '/c', 'scripts\\start.cmd', '-Bridge', OSC_HOST, '-Port', OSC_PORT], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  : spawn(process.platform === 'darwin' ? '/bin/bash' : 'bash', ['scripts/start.sh', '--bridge', OSC_HOST, '--port', OSC_PORT], {
       stdio: ['ignore', 'pipe', 'pipe'],
       // its own process group, so the whole tree can be signalled at once
       detached: true,
@@ -99,6 +108,11 @@ async function main() {
     throw new Error('bridge started without the puara-gestures addon');
   }
   console.log(`\n[smoke] server at ${origin}, addon ${addon}`);
+
+  // the bridge prints its destinations before it reports on the addon
+  if (!output.includes(`OSC destination: ${OSC_HOST}:${OSC_PORT}`)) {
+    throw new Error(`bridge did not send to ${OSC_HOST}:${OSC_PORT} as the start flags asked`);
+  }
 
   for (const path of ['/', '/controller', '/build/player.js', '/surfaces/gamepad.js', '/surfaces/gamepad/gamepad.css']) {
     const { status, body } = await get(origin + path);

@@ -12,14 +12,23 @@
 #   scripts\start.cmd                  server + bridge
 #   scripts\start.cmd -Env default     plain HTTP, no certificate
 #   scripts\start.cmd -NoBridge        server only
+#   scripts\start.cmd -Bridge <host>   send the OSC to <host> (IP or name)
+#   scripts\start.cmd -Port <n>        send the OSC to UDP port <n>
 #   scripts\start.cmd -Dump            also run oscdump on the first OSC port
 #   scripts\start.cmd -ServeCa         only serve the mkcert root CA to phones
+#
+# -Bridge and -Port replace the host and the port of the first entry of
+# oscDestinations (config\puara.yaml) for this run and keep the other entries.
+# Give both to change both (-Bridge 192.168.1.60 -Port 9001).
 #
 # ASCII only and Windows PowerShell 5.1 syntax - see install.ps1.
 
 param(
   [Alias('Env')][string]$EnvName = '',
   [switch]$NoBridge,
+  [string]$Bridge = '',
+  # 0 = not given. PowerShell checks the range only on a value passed in.
+  [ValidateRange(1, 65535)][int]$Port = 0,
   [switch]$Dump,
   [switch]$ServeCa
 )
@@ -34,6 +43,10 @@ Set-Location $RepoRoot
 function Info([string]$Message) { Write-Host $Message -ForegroundColor White }
 function Warn([string]$Message) { Write-Host "! $Message" -ForegroundColor Yellow }
 function Fail([string]$Message) { Write-Host $Message -ForegroundColor Red; exit 1 }
+
+if ($NoBridge -and ($Bridge -or $Port)) {
+  Fail '-Bridge and -Port set where the bridge sends, and -NoBridge does not start it'
+}
 
 # skips Hyper-V/WSL, VM and VPN adapters; shared with the macOS/Linux scripts
 function Get-LanIp {
@@ -110,7 +123,17 @@ if ($LASTEXITCODE -ne 0) {
 # The children share this console, so Ctrl-C reaches them directly; `finally`
 # then stops whatever is still running, as start.sh's trap does.
 $PreviousEnv = $env:ENV
+$PreviousOscHost = $env:PUARA_OSC_HOST
+$PreviousOscPort = $env:PUARA_OSC_PORT
 $env:ENV = $EnvName
+# Read by the bridge and by the -Dump port lookup below, both through
+# src/shared/load-puara-config.js.
+if ($Bridge) {
+  $env:PUARA_OSC_HOST = $Bridge
+}
+if ($Port) {
+  $env:PUARA_OSC_PORT = "$Port"
+}
 $Processes = @()
 try {
   Info "Starting server (ENV=$EnvName)"
@@ -129,9 +152,17 @@ try {
     if (-not $OscDump) {
       Warn 'oscdump not found (it ships with liblo) - skipping -Dump'
     } else {
-      $OscPort = "$(& node -e "import('./src/shared/load-puara-config.js').then(m => console.log(m.loadPuaraConfig().oscDestinations[0].port))")".Trim()
-      if ($LASTEXITCODE -ne 0 -or -not $OscPort) {
-        $OscPort = '9000'
+      # the first destination as the bridge sees it, -Bridge and -Port included
+      $Target = "$(& node -e "import('./src/shared/load-puara-config.js').then(m => { const d = m.loadPuaraConfig().oscDestinations[0]; console.log(d.host + ' ' + d.port) })")".Trim()
+      $Parts = @($Target -split ' ')
+      if ($LASTEXITCODE -ne 0 -or $Parts.Count -ne 2) {
+        $Parts = @('127.0.0.1', '9000')
+      }
+      $DumpHost = $Parts[0]
+      $OscPort = $Parts[1]
+      if ($DumpHost -notmatch '^(127\.|localhost$|::1$)') {
+        Warn "oscdump listens on this machine and the first OSC destination is $DumpHost,"
+        Warn 'so it stays silent unless that host is this machine.'
       }
       Warn "oscdump binds UDP $OscPort exclusively - ossia score cannot also"
       Warn 'listen there. Add a second entry to oscDestinations for both at once.'
@@ -152,6 +183,8 @@ try {
     }
   }
   $env:ENV = $PreviousEnv
+  $env:PUARA_OSC_HOST = $PreviousOscHost
+  $env:PUARA_OSC_PORT = $PreviousOscPort
   Write-Host ''
   Info 'stopped'
 }

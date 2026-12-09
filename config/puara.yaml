@@ -213,7 +213,9 @@ zones:
 maxClients: 350
 
 # OSC destinations (UDP). First entry is typically ossia score; add a second
-# for SpatGRIS or debugging (oscdump).
+# for SpatGRIS or debugging (oscdump). For one run without editing this file,
+# `./scripts/start.sh --bridge <host> --port <n>` (scripts\start.cmd -Bridge,
+# -Port) replaces the host and the port of the first entry.
 oscDestinations:
   - host: 127.0.0.1
     port: 9000
