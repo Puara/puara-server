@@ -44,8 +44,9 @@ export function tt(key) {
 // soundworks shows them in the browser's language, French or English, so
 // player.js copies these into its French table to give every phone both
 // languages, like the screens above. `secure` and `askPermission` come from
-// the page: an http page can never reach the motion sensors, and only iOS asks
-// for them after the tap.
+// the page: an http page can never reach the motion sensors, and a browser
+// with DeviceMotionEvent.requestPermission (iOS, recent Chrome) may ask for
+// them right after the tap.
 export function launchTexts({ secure, askPermission }) {
   const both = (fr, en) => `${fr} / ${en}`;
   return {
@@ -57,7 +58,10 @@ export function launchTexts({ secure, askPermission }) {
     PluginPlatformInit: {
       initializing: both('Initialisation…', 'Initializing…'),
       click: askPermission
-        ? both('Touchez pour commencer, puis autorisez l’accès au mouvement', 'Tap to start, then allow motion access')
+        ? both(
+            'Touchez pour commencer, puis autorisez l’accès au mouvement si on vous le demande',
+            'Tap to start, then allow motion access if asked',
+          )
         : both('Touchez pour commencer', 'Tap to start'),
       activating: both('Activation…', 'Activating…'),
       finalizing: both('Finalisation…', 'Finalizing…'),
