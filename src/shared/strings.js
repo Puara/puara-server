@@ -39,3 +39,42 @@ export function tt(key) {
   const entry = strings[key];
   return entry ? `${entry.fr} / ${entry.en}` : key;
 }
+
+// The soundworks start screens (platform-init, checkin and their errors).
+// soundworks shows them in the browser's language, French or English, so
+// player.js copies these into its French table to give every phone both
+// languages, like the screens above. `secure` and `askPermission` come from
+// the page: an http page can never reach the motion sensors, and only iOS asks
+// for them after the tap.
+export function launchTexts({ secure, askPermission }) {
+  const both = (fr, en) => `${fr} / ${en}`;
+  return {
+    common: {
+      sorry: both('Désolé,', 'Sorry,'),
+      defaultInited: both('Initialisation', 'Initializing:'),
+      defaultErrored: both('Erreur à l’initialisation', 'Error while initializing:'),
+    },
+    PluginPlatformInit: {
+      initializing: both('Initialisation…', 'Initializing…'),
+      click: askPermission
+        ? both('Touchez pour commencer, puis autorisez l’accès au mouvement', 'Tap to start, then allow motion access')
+        : both('Touchez pour commencer', 'Tap to start'),
+      activating: both('Activation…', 'Activating…'),
+      finalizing: both('Finalisation…', 'Finalizing…'),
+      checkError: both('Cet appareil ne peut pas se joindre au spectacle', 'This device cannot join the show'),
+      activateError: secure
+        ? both(
+            'L’accès au mouvement est refusé ou indisponible. Demandez de l’aide à l’équipe sur place',
+            'Motion access was refused or is not available. Please ask a staff member',
+          )
+        : both(
+            'Les capteurs de mouvement exigent une adresse https. Demandez de l’aide à l’équipe sur place',
+            'Motion sensors need an https address. Please ask a staff member',
+          ),
+    },
+    PluginCheckin: {
+      inited: both(strings.connecting.fr, strings.connecting.en),
+      errored: both('Il n’y a plus de place pour le moment, réessayez plus tard', 'No place left right now, try again later'),
+    },
+  };
+}

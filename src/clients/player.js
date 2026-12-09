@@ -5,8 +5,11 @@ import ClientPluginPlatformInit from '@soundworks/plugin-platform-init/client.js
 import ClientPluginCheckin from '@soundworks/plugin-checkin/client.js';
 import devicemotion from '@ircam/devicemotion';
 import { html, render, nothing } from 'lit';
+// soundworks keeps the start screens' texts in this table and reads it at each
+// render. The package does not export it, hence the path.
+import soundworksFr from '../../node_modules/@soundworks/helpers/browser-client/i18n/fr.js';
 
-import { tt } from '../shared/strings.js';
+import { launchTexts, tt } from '../shared/strings.js';
 import { createDetectors, GESTURE_PARAM_KEYS } from '../shared/gestures.js';
 import {
   gridGeometry,
@@ -109,6 +112,18 @@ function keepAwake() {
   acquire();
 }
 
+// Start screens in French and English on every phone (see launchTexts).
+function bilingualLauncher() {
+  const texts = launchTexts({
+    secure: window.isSecureContext,
+    askPermission: typeof window.DeviceMotionEvent?.requestPermission === 'function',
+  });
+  for (const [section, entries] of Object.entries(texts)) {
+    soundworksFr[section] = Object.assign(soundworksFr[section] || {}, entries);
+  }
+  launcher.language = 'fr';
+}
+
 async function main($container) {
   const config = loadConfig();
   const client = new Client(config);
@@ -116,6 +131,7 @@ async function main($container) {
   client.pluginManager.register('platform-init', ClientPluginPlatformInit, { devicemotion });
   client.pluginManager.register('checkin', ClientPluginCheckin);
 
+  bilingualLauncher();
   launcher.register(client, {
     initScreensContainer: $container,
     reloadOnVisibilityChange: false,
