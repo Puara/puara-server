@@ -27,9 +27,6 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
-    env:
-      # gh, in combine-gestures-prs.sh, reads the puara-gestures PR list
-      GH_TOKEN: ${{ github.token }}
     steps:
       # The installers write their logs to the temp dir; point every OS's
       # notion of it at the runner's, where the failure upload can find them.
@@ -53,14 +50,12 @@ jobs:
         with:
           node-version: 22
 
-      # The addon uses descriptors that are still open puara-gestures PRs, so
-      # main alone does not compile; same command as docs/GESTURE-TESTER.md.
-      - name: Assemble puara-gestures beside this repo
+      # The addon uses descriptors that are on puara-gestures' development
+      # branch and not yet on its main, so CI builds against development (the
+      # same clone command as docs/GESTURE-TESTER.md).
+      - name: Clone puara-gestures (development) beside this repo
         shell: bash
-        run: |
-          git config --global user.name "puara-server CI"
-          git config --global user.email "ci@users.noreply.github.com"
-          ${{ runner.os == 'macOS' && '/bin/bash' || 'bash' }} ./scripts/combine-gestures-prs.sh --all --exclude 135
+        run: git clone --recursive --branch development https://github.com/Puara/puara-gestures ../puara-gestures
 
       - name: Install (Linux)
         if: runner.os == 'Linux'

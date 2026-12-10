@@ -162,7 +162,8 @@ GESTURES_PATH="${PUARA_GESTURES_PATH:-$(cd "${REPO_ROOT}/.." && pwd)/puara-gestu
 
 if [ ! -f "${GESTURES_PATH}/include/puara/gestures.h" ]; then
   warn "puara-gestures not found at ${GESTURES_PATH}"
-  skip "clone it beside this repo, or set PUARA_GESTURES_PATH, and rerun"
+  skip "clone its development branch beside this repo, or set PUARA_GESTURES_PATH, and rerun"
+  skip "git clone --recursive --branch development https://github.com/Puara/puara-gestures \"${GESTURES_PATH}\""
   skip "the server still runs; there will be no /puara/gestures output"
 elif [ ! -f "${GESTURES_PATH}/3rdparty/IMU_Sensor_Fusion/imu_orientation.cpp" ]; then
   warn "${GESTURES_PATH} is missing its 3rdparty submodule"
@@ -186,11 +187,11 @@ else
     ok "addon built against system node headers"
   else
     warn "addon build failed — see ${ADDON_LOG}"
-    # The addon uses descriptors that are still open puara-gestures PRs, so a
-    # checkout of that repo's main fails on the first one it lacks.
+    # The addon uses descriptors that are on puara-gestures' development
+    # branch, so a checkout of that repo's main fails on the first one it lacks.
     if grep -qE "namespace .puara_gestures." "$ADDON_LOG"; then
-      skip "this checkout lacks descriptors the addon uses (open puara-gestures PRs)"
-      skip "assemble them, then rerun: ./scripts/combine-gestures-prs.sh --all --exclude 135 --build"
+      skip "this checkout lacks descriptors the addon uses (they are on puara-gestures' development branch)"
+      skip "switch to it, then rerun: git -C '${GESTURES_PATH}' fetch origin && git -C '${GESTURES_PATH}' switch development"
     fi
     skip "the server still runs, without the C++ descriptors"
   fi

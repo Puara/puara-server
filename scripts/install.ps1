@@ -144,7 +144,8 @@ if ($env:PUARA_GESTURES_PATH) {
 
 if (-not (Test-Path (Join-Path $GesturesPath 'include\puara\gestures.h'))) {
   Warn "puara-gestures not found at $GesturesPath"
-  Skip 'clone it beside this repo, or set PUARA_GESTURES_PATH, and rerun'
+  Skip 'clone its development branch beside this repo, or set PUARA_GESTURES_PATH, and rerun'
+  Skip "git clone --recursive --branch development https://github.com/Puara/puara-gestures `"$GesturesPath`""
   Skip 'the server still runs; there will be no /puara/gestures output'
 } elseif (-not (Test-Path (Join-Path $GesturesPath '3rdparty\IMU_Sensor_Fusion\imu_orientation.cpp'))) {
   Warn "$GesturesPath is missing its 3rdparty submodule"
@@ -166,10 +167,11 @@ if (-not (Test-Path (Join-Path $GesturesPath 'include\puara\gestures.h'))) {
     } elseif ($LogText -match 'find any Python') {
       Skip 'node-gyp needs Python 3: winget install Python.Python.3.12, then rerun'
     } elseif ($LogText -match 'namespace .puara_gestures.') {
-      # the addon uses descriptors that are still open puara-gestures PRs
-      Skip 'this checkout lacks descriptors the addon uses (open puara-gestures PRs)'
-      Skip 'assemble them from Git Bash, then rerun:'
-      Skip './scripts/combine-gestures-prs.sh --all --exclude 135 --build'
+      # the addon uses descriptors that are on puara-gestures' development branch
+      Skip "this checkout lacks descriptors the addon uses (they are on puara-gestures' development branch)"
+      Skip 'switch to it, then rerun:'
+      Skip "git -C `"$GesturesPath`" fetch origin"
+      Skip "git -C `"$GesturesPath`" switch development"
     }
     Skip 'the server still runs, without the C++ descriptors'
   }

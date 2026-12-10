@@ -1,8 +1,10 @@
 # `combine-gestures-prs.sh` — test unmerged puara-gestures PRs here
 
 Assembles a branch in your [puara-gestures](https://github.com/Puara/puara-gestures)
-checkout from the PRs you name, so the native addon can be built against several
-pieces of unmerged library work at once.
+checkout from the PRs you name, on top of the library's `development` branch, so
+the native addon can be built against several pieces of unmerged library work at
+once. When no PR is open, build against `development` itself (see
+[GESTURE-TESTER.md](./GESTURE-TESTER.md)).
 
 This exists because of how [gesture-tester](./GESTURE-TESTER.md) consumes the
 library: the addon compiles headers straight out of a checkout on disk, so
@@ -11,12 +13,12 @@ arrive as one PR each, and merging a dozen branches by hand — resolving the sa
 trivial conflicts every time — is the part worth scripting.
 
 ```sh
-./scripts/combine-gestures-prs.sh --all --exclude 135 --build
+./scripts/combine-gestures-prs.sh --all --build
 ```
 
-That fetches every open puara-gestures PR except #135, merges them onto a
-`combined-prs` branch in the checkout, updates its submodules, and rebuilds the
-addon. Then `./scripts/start.sh` and the C++ descriptors from those PRs are live
+That fetches every open puara-gestures PR, merges them onto a `combined-prs`
+branch cut from `origin/development` in the checkout, updates its submodules,
+and rebuilds the addon. Then `./scripts/start.sh` and the C++ descriptors from those PRs are live
 on `/puara/gestures/...`.
 
 ## Requirements
@@ -38,7 +40,8 @@ The same one the addon build resolves, in the same order — see
 2. `$PUARA_GESTURES_PATH`
 3. `../puara-gestures`, a sibling of this repo
 
-If nothing is there it clones `Puara/puara-gestures` with `--recursive`
+If nothing is there it clones the `development` branch of `Puara/puara-gestures`
+with `--recursive`
 (`--no-clone` to refuse instead). Before creating anything it checks that the
 directory's remote actually looks like puara-gestures, so a stale
 `PUARA_GESTURES_PATH` cannot end up with branches merged into an unrelated repo.
@@ -49,34 +52,38 @@ has uncommitted tracked changes.
 ## Usage
 
 ```sh
-# every open PR except one — the usual "test everything pending" run
-./scripts/combine-gestures-prs.sh --all -x 135 --build
+# every open PR, the usual "test everything pending" run
+./scripts/combine-gestures-prs.sh --all --build
+
+# every open PR except one
+./scripts/combine-gestures-prs.sh --all -x 137 --build
 
 # a specific set, by number, on a branch of its own
-./scripts/combine-gestures-prs.sh -b test-ribbon 118 121 134 --build
+./scripts/combine-gestures-prs.sh -b test-pair 136 137 --build
 
 # what is open right now
 ./scripts/combine-gestures-prs.sh --list
 
 # print the merge order and exit, touching nothing
-./scripts/combine-gestures-prs.sh --all -x 135 --dry-run
+./scripts/combine-gestures-prs.sh --all --dry-run
 
 # a clone somewhere else
-./scripts/combine-gestures-prs.sh -p ~/src/puara-gestures 118 134
+./scripts/combine-gestures-prs.sh -p ~/src/puara-gestures 136 137
 ```
 
-With no PR numbers, `--all` is implied: `combine-gestures-prs.sh -x 135` and
-`combine-gestures-prs.sh --all -x 135` do the same thing.
+With no PR numbers, `--all` is implied, so `combine-gestures-prs.sh --build` and
+`combine-gestures-prs.sh --all --build` do the same thing. When no PR is open,
+`--all` stops with the command that switches the checkout to `development`.
 
 | Option | Meaning |
 | --- | --- |
 | `-b, --branch NAME` | Branch to create in puara-gestures. Default `combined-prs`. |
 | `-p, --path DIR` | Checkout to use. Overrides `$PUARA_GESTURES_PATH`. |
-| `--base REF` | What to branch from. Default `origin/main`. |
+| `--base REF` | What to branch from. Default `origin/development`. |
 | `--repo OWNER/NAME` | Library repo the PRs live in. Default `Puara/puara-gestures`. |
 | `--remote NAME` | Remote in the checkout to fetch from. Default `origin`. |
 | `-a, --all` | Use every open PR. Implied when no numbers are given. |
-| `-x, --exclude N` | Exclude a PR. Repeatable, or comma-separated: `-x 135,120`. |
+| `-x, --exclude N` | Exclude a PR. Repeatable, or comma-separated: `-x 136,137`. |
 | `-u, --union-file P` | Add a path to the union-merge list (below). Repeatable. |
 | `--build` | Run `npm run build:native` against the result. |
 | `-f, --force` | Overwrite the branch if it already exists. |
@@ -130,6 +137,16 @@ One cosmetic consequence: union merges append in merge order, so the new
 `#include` lines in `gestures.h` and `utils.h` come out unsorted. Harmless to
 compile; a `clang-format` job on the library may flag it.
 
+A second consequence breaks code. When two PRs append blocks that end on the
+same line (the `}` closing a test case, or the fence closing a README example),
+git factors that shared last line out of the conflict, and the union keeps a
+single copy of it. The branch then has a test case with no closing brace or a
+README example with no closing fence. The addon build does not compile
+`tests/`, so `--build` passes anyway. Build the library's tests
+(`cmake -S tests -B build && cmake --build build`) before treating a combined
+branch as good, and fix those files by hand. This happened when PRs #118 to #134
+went into puara-gestures' `development` branch.
+
 ## When a merge conflicts
 
 The script stops at the first conflict, reports the PR and the conflicted files,
@@ -139,13 +156,13 @@ exits non-zero.
 From there, either resolve it yourself:
 
 ```sh
-git -C ../puara-gestures merge refs/remotes/pr/121   # fix, git add, git commit
+git -C ../puara-gestures merge refs/remotes/pr/137   # fix, git add, git commit
 ```
 
 or drop that PR and rebuild:
 
 ```sh
-./scripts/combine-gestures-prs.sh -f -b combined-prs --all -x 135 -x 121
+./scripts/combine-gestures-prs.sh -f -b combined-prs --all -x 137
 ```
 
 A real conflict — two PRs changing the same logic rather than both appending — is
@@ -163,7 +180,7 @@ That is a useful result, not a script failure — it is the reason this branch
 exists. Bisect by rerunning with fewer PRs:
 
 ```sh
-./scripts/combine-gestures-prs.sh -f -b bisect 118 121 --build
+./scripts/combine-gestures-prs.sh -f -b bisect 136 137 --build
 ```
 
 ## Safety

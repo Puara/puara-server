@@ -8,7 +8,9 @@ C++ compiler are available, and without it the audience system runs exactly as
 before (the bridge says so at startup).
 
 Which library code is under test is whatever branch your puara-gestures checkout
-is on. To test unmerged work, build a branch from the PRs you want with
+is on. Use `development`, where new descriptors and utils land before they reach
+`main` (the addon does not compile against `main`). To test PRs that are still
+open, build a branch from them on top of `development` with
 [`scripts/combine-gestures-prs.sh`](./COMBINE-GESTURES-PRS.md).
 
 ## What it does
@@ -54,7 +56,7 @@ than it would on a device. Compare shapes and values, not latency.
 ## Install and run
 
 ```sh
-git clone --recursive https://github.com/Puara/puara-gestures ../puara-gestures
+git clone --recursive --branch development https://github.com/Puara/puara-gestures ../puara-gestures
 
 ./scripts/install.sh     # builds the addon as one of its steps
 ./scripts/start.sh       # server + bridge, as usual
@@ -67,14 +69,17 @@ On Windows the same steps are `scripts\install.cmd` and `scripts\start.cmd`.
 with `PUARA_GESTURES_PATH=/path/to/clone ./scripts/install.sh` (Windows:
 `set PUARA_GESTURES_PATH=C:\path\to\clone` before `scripts\install.cmd`).
 
-To test unmerged library work instead of whatever `main` holds, assemble a branch
-from the PRs you care about — this also clones the checkout if it is missing, so
-it can replace the `git clone` above:
+To test open library PRs on top of `development`, assemble a branch from the PRs
+you care about. The script also clones the checkout (on `development`) if it is
+missing, so it can replace the `git clone` above:
 
 ```sh
-./scripts/combine-gestures-prs.sh --all --exclude 135 --build
-./scripts/combine-gestures-prs.sh 118 121 134 --build   # or just these
+./scripts/combine-gestures-prs.sh --all --build
+./scripts/combine-gestures-prs.sh 136 137 --build   # or only these PR numbers
 ```
+
+An existing checkout on `main` fails the addon build. Switch it with
+`git -C ../puara-gestures fetch origin && git -C ../puara-gestures switch development`.
 
 See [COMBINE-GESTURES-PRS.md](./COMBINE-GESTURES-PRS.md).
 
