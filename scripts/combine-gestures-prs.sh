@@ -5,22 +5,23 @@
 # This branch (gesture-tester) compiles the native addon against a checkout of
 # puara-gestures on disk, so testing unmerged library work means putting that
 # work into that checkout. Descriptors and utils arrive as one PR each, so this
-# script fetches the PRs you name, merges them onto a branch there, and leaves
-# the checkout ready for `npm run build:native`.
+# script fetches the PRs you name, merges them onto a branch cut from the
+# library's development branch, and leaves the checkout ready for
+# `npm run build:native`. Without open PRs, use development itself.
 #
 # The checkout it drives is the same one the addon build resolves:
 #   --path DIR  >  $PUARA_GESTURES_PATH  >  ../puara-gestures (sibling of this repo)
 # It is cloned if missing.
 #
 # Examples:
-#   # every open puara-gestures PR except #135, then rebuild the addon
-#   ./scripts/combine-gestures-prs.sh --all --exclude 135 --build
+#   # every open puara-gestures PR, then rebuild the addon
+#   ./scripts/combine-gestures-prs.sh --all --build
 #
-#   # only these three, onto a named branch
-#   ./scripts/combine-gestures-prs.sh -b test-ribbon 118 121 134
+#   # only these two, onto a named branch
+#   ./scripts/combine-gestures-prs.sh -b test-pair 136 137
 #
 #   # see the plan, change nothing
-#   ./scripts/combine-gestures-prs.sh --all -x 135 --dry-run
+#   ./scripts/combine-gestures-prs.sh --all --dry-run
 #
 # Requires: git, gh (authenticated). Runs on Linux, on macOS's own bash 3.2
 # (so no mapfile or associative arrays here) and in Git Bash on Windows.
@@ -33,7 +34,7 @@ SERVER_ROOT="$(dirname "$SCRIPT_DIR")"
 GESTURES_REPO="Puara/puara-gestures"
 GESTURES_PATH=""
 BRANCH="combined-prs"
-BASE="origin/main"
+BASE="origin/development"
 REMOTE="origin"
 DRY_RUN=0
 FORCE=0
@@ -69,11 +70,11 @@ Options:
   -b, --branch NAME     Branch to create in puara-gestures (default: combined-prs)
   -p, --path DIR        puara-gestures checkout to use
                         (default: $PUARA_GESTURES_PATH, else ../puara-gestures)
-      --base REF        Base to branch from (default: origin/main)
+      --base REF        Base to branch from (default: origin/development)
       --repo OWNER/NAME Library repo the PRs live in (default: Puara/puara-gestures)
       --remote NAME     Remote in the checkout to fetch from (default: origin)
   -a, --all             Use every open PR (implied when no numbers are given)
-  -x, --exclude N       Exclude a PR; repeatable, or comma-separated (-x 135,120)
+  -x, --exclude N       Exclude a PR; repeatable, or comma-separated (-x 136,137)
   -u, --union-file P    Extra path to merge with the union driver; repeatable
       --build           Run 'npm run build:native' against the result
   -f, --force           Overwrite BRANCH if it already exists
@@ -147,7 +148,9 @@ if [[ $ALL -eq 1 ]]; then
     fi
   done < <(gh pr list --repo "$GESTURES_REPO" --state open --limit 100 \
              --json number -q '.[].number')
-  [[ ${#OPEN[@]} -gt 0 ]] || die "no open PRs found in $GESTURES_REPO"
+  [[ ${#OPEN[@]} -gt 0 ]] || die "no open PRs found in $GESTURES_REPO.
+       Merged work is on its development branch, so build against that:
+       git -C '$GESTURES_PATH' fetch origin && git -C '$GESTURES_PATH' switch development"
   WANT+=("${OPEN[@]}")
 fi
 
@@ -203,7 +206,8 @@ if [[ ! -d "$GESTURES_PATH/.git" ]]; then
   [[ $CLONE -eq 1 ]] || die "no checkout at $GESTURES_PATH (--no-clone was passed)"
   [[ -e "$GESTURES_PATH" ]] && die "$GESTURES_PATH exists but is not a git checkout"
   info "cloning $GESTURES_REPO into $GESTURES_PATH ..."
-  git clone --recursive "https://github.com/$GESTURES_REPO" "$GESTURES_PATH" --quiet \
+  git clone --recursive --branch development \
+    "https://github.com/$GESTURES_REPO" "$GESTURES_PATH" --quiet \
     || die "clone failed"
 fi
 

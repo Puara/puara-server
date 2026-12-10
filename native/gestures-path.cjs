@@ -28,7 +28,8 @@ function verify() {
   if (!fs.existsSync(root)) {
     throw new Error(
       `puara-gestures not found at ${root}\n`
-      + 'Clone it beside this repo, or set PUARA_GESTURES_PATH to your checkout.');
+      + 'Clone its development branch beside this repo, or set PUARA_GESTURES_PATH to your checkout:\n'
+      + '  git clone --recursive --branch development https://github.com/Puara/puara-gestures');
   }
   for (const [relative, what] of Object.entries(required)) {
     if (!fs.existsSync(path.join(root, relative))) {
