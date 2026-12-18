@@ -197,6 +197,23 @@ nativeGestures:
   jabThreshold: 5
   buttonCountInterval: 200
   buttonHoldInterval: 5000
+  jabMinInterval: 0            # ms between two jabs on one axis
+  rhythmEstimateTimeSignature: 0  # 1 guesses the meter from the taps (experimental)
+  pointerAxis: 0               # 0 points with the top edge of the phone, 1 with its back camera
+  pointerSmoothing: 0.05       # s, time constant of the pointer smoothing (0 = off)
+  domeRadius: 9                # m, 9 for an 18 m dome
+  domeFov: 180                 # degrees of the fisheye image (210 reaches 15 degrees below the horizon)
+  domeEyeX: 0                  # m, the user's hand relative to the centre of the dome
+  domeEyeY: 0
+  domeEyeZ: 0
+  screenDistance: 2            # m, a screen straight ahead of the hand
+  screenWidth: 1.6
+  screenHeight: 0.9
+  sweepThreshold: 54           # degrees of elevation the arm must rise or drop
+  sweepWindowMs: 600           # ms the change may take
+  sweepSmoothMs: 120           # ms low-pass on the elevation
+  sweepMinInterval: 800        # ms between two sweeps
+  sweepWatch: 0                # 1 up only, -1 down only, 0 both
 
 # Dome sections. Each zone gets its own QR code (player URL + ?zone=<name>).
 # A plain QR (no param) lands in "default".

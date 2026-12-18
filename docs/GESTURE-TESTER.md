@@ -7,6 +7,11 @@ native addon: the install scripts build it when a puara-gestures checkout and a
 C++ compiler are available, and without it the audience system runs exactly as
 before (the bridge says so at startup).
 
+The `gesture-tester` branch stays as the test bench for the gestures on
+puara-gestures `development` that puara-server `main` does not have yet. It is
+never merged into `main`. Gestures that prove good on it are added to `main`,
+and the branch moves on to the next ones.
+
 Which library code is under test is whatever branch your puara-gestures checkout
 is on. Use `development`, where new descriptors and utils land before they reach
 `main` (the addon does not compile against `main`). To test PRs that are still
@@ -116,13 +121,13 @@ added to the C++ side appears in both places as soon as the addon returns it.
 Nested outputs become path segments (`impact/intensity`), arrays become
 multi-argument messages (`shake fff`), booleans become `i`.
 
-Levels are sent **on change**, so an idle phone does not restate ~53 addresses at
-every tick. Momentary flags — `strike`, `onset`, `offset`, `landed`, `tap`,
-`doubleTap`, `tripleTap` — are sent as a bang when they fire, because they are
-true for exactly one `update()` and a 30 Hz tick can contain both the true and
-its own false.
+Levels are sent **on change**, so an idle phone does not restate every address at
+each tick. Momentary flags (`strike`, `onset`, `offset`, `landed`, `tap`,
+`doubleTap`, `tripleTap`, and the `trigger` of `jabEvent` and `sweep`) are sent
+as a bang when they fire, because they are true for exactly one `update()` and a
+30 Hz tick can contain both the true and its own false.
 
-The 19 constants in *puara-gestures constants (C++)* apply live, per phone, with
+The 36 constants in *puara-gestures constants (C++)* apply live, per phone, with
 no rebuild — the C++ objects take them through `setParams()`. They are seeded
 from the `nativeGestures` block of `config/puara.yaml` and are **separate** from
 the `gestures` block, which tunes the JS ports. Two implementations, two sets of
@@ -143,11 +148,38 @@ Chosen by what a phone browser can actually measure.
 | `Ribbon` | primary pointer x | the touch surface read as a 1D strip |
 | `Button`, `Rhythm` | touch as a key | `Rhythm` counts `Button`'s taps, so tapping gives tempo |
 | `BrushRubDetector` | primary pointer, per axis | two instances, x and y |
+| `Pointer` | `deviceorientation` angles | calibrated with the `centre` and `align` buttons of the constellation surface (see below) |
+| `PointerSphere`, `PointerPlane` | `Pointer`'s direction | a dome (`dome`) and a screen (`screen`), set by the `dome*` and `screen*` constants |
+| `Sweep` | `Pointer`'s elevation, in degrees | a raise or a drop of the arm |
+
+`Jab3D` reports twice. `jab` is its `current_value()`, at the address of the JS
+port it is compared with. `jabEvent` gives the events of the library since 1.1.0
+(`trigger` once per jab, `direction`, `intensity` and `count` per axis,
+`strongest` axis, and `magnitude`).
+
+### Pointing
+
+The phone streams its `deviceorientation` angles in the `sensors` interaction
+mode, with the orientation stream on (the default). Browsers start alpha at an
+arbitrary heading, so the pointer needs a calibration, which the buttons of the
+phone's surface drive. Pick the constellation surface, and turn its surface
+stream on so the phone sends its buttons:
+
+- **CENTRE** (a tap) gives the direction the phone points at azimuth 0. Point at
+  the front of the room first.
+- **ALIGN** (hold, point at the frozen cursor, let go) corrects the drift and
+  the tilt wherever the user looks. `pointer/aligning` is 1 while it is held.
+
+Any surface with buttons named `centre` and `align` works the same way. The
+library's [pointer guide](https://github.com/Puara/puara-gestures/blob/development/docs/pointer.md)
+explains the calibration, the dome and screen outputs, and the parallax of a
+seat away from the centre (the `domeEye*` constants).
 
 Not wired, and why:
 
-- **`Heading`, `Tilt`, `Roll`** — need magnetometer data. Browsers do not expose
-  a magnetometer through `devicemotion`/`deviceorientation`.
+- **`Heading`, `Tilt`, `Roll`**: they need the raw magnetometer vector. Phones
+  have a magnetometer, but browsers do not give web pages its raw readings. The
+  orientation the browser fuses from it drives `Pointer`.
 - **`Breath`** — needs a pressure sensor.
 - **`TouchArrayGestureDetector`** — expects a capacitive strip's discrete
   channels, not a screen's coordinate pairs. Mapping one onto the other is a

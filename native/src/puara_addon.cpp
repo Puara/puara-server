@@ -8,13 +8,19 @@
 // this is a live test bench, not an offline batch runner.
 //
 // What is wired and what is not is decided by what a phone browser can actually
-// measure: no magnetometer (rules out Heading, Tilt and Roll, which need one)
-// and no pressure sensor (rules out Breath).
+// measure. Phones have a magnetometer, but browsers do not give web pages its
+// raw vector, which rules out Heading, Tilt and Roll. Phones have no pressure
+// sensor, which rules out Breath. The orientation the browser fuses from the
+// phone's sensors (the deviceorientation angles) drives Pointer, its dome and
+// screen projections, and Sweep.
 
 #include <napi.h>
 #include <puara/gestures.h>
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <type_traits>
 
 namespace {
 
@@ -31,11 +37,21 @@ double numberAt(const Napi::Object& object, const char* key, double fallback)
 }
 
 // Overwrites `target` only when the key holds a number, so a partial params
-// object leaves the rest of the tuning alone.
+// object leaves the rest of the tuning alone. A negative number for an
+// unsigned member (a time in milliseconds) reads as 0.
 template <typename T>
 void readInto(const Napi::Object& object, const char* key, T& target)
 {
-  target = static_cast<T>(numberAt(object, key, static_cast<double>(target)));
+  double value = numberAt(object, key, static_cast<double>(target));
+  if constexpr(std::is_unsigned_v<T>)
+    value = std::max(0.0, value);
+  target = static_cast<T>(value);
+}
+
+// True when the key holds a number other than 0.
+bool flagAt(const Napi::Object& object, const char* key, bool fallback)
+{
+  return numberAt(object, key, fallback ? 1.0 : 0.0) != 0.0;
 }
 
 // Reads a [x, y, z] array into out[length], leaving it untouched if absent.
@@ -93,6 +109,11 @@ public:
   {
     object_.Set(key, Napi::Boolean::New(env_, value));
     return *this;
+  }
+
+  Fields& vec(const char* key, const puara_gestures::Coord3D& v)
+  {
+    return vec(key, v.x, v.y, v.z);
   }
 
   Fields& vec(const char* key, double x, double y)
@@ -164,6 +185,20 @@ public:
     spin_.z.deadzone = 5.0;
     rhythm_.threshold = 1;
     ribbon_.tapMaxTime = 250.0;
+    // A phone held in the hand, on an 18 m dome seen from its centre, and a
+    // 1.6 m by 0.9 m screen 2 m in front of the hand.
+    pointer_.smoothing = 0.05;
+    dome_.radius = 9.0;
+    dome_.fov = 180.0;
+    screen_.center = {0.0, 2.0, 0.0};
+    screen_.width = 1.6;
+    screen_.height = 0.9;
+    // Sweep reads the pointing elevation in degrees: a raise or a drop of the
+    // arm by 54 degrees within 0.6 s.
+    sweep_.threshold = 54.0;
+    sweep_.windowMs = 600;
+    sweep_.smoothMs = 120;
+    sweep_.minInterval = 800;
 
     if(info.Length() > 0 && info[0].IsObject())
       applyParams(info[0].As<Napi::Object>());
@@ -202,6 +237,42 @@ private:
 
     readInto(params, "buttonCountInterval", button_.countInterval);
     readInto(params, "buttonHoldInterval", button_.holdInterval);
+
+    // one refractory time for the three jab axes, like the threshold
+    unsigned long jabMinInterval = jab_.x.minInterval;
+    readInto(params, "jabMinInterval", jabMinInterval);
+    jab_.x.minInterval = jab_.y.minInterval = jab_.z.minInterval = jabMinInterval;
+
+    rhythm_.estimateTimeSignature
+        = flagAt(params, "rhythmEstimateTimeSignature", rhythm_.estimateTimeSignature);
+
+    // 0 points with the top edge of the phone (a remote control), 1 with its
+    // back camera
+    const bool camera = flagAt(params, "pointerAxis", pointer_.axis.z < -0.5);
+    pointer_.axis = camera ? puara_gestures::Coord3D{0.0, 0.0, -1.0}
+                           : puara_gestures::Coord3D{0.0, 1.0, 0.0};
+    readInto(params, "pointerSmoothing", pointer_.smoothing);
+
+    readInto(params, "domeRadius", dome_.radius);
+    readInto(params, "domeFov", dome_.fov);
+    readInto(params, "domeEyeX", dome_.eye.x);
+    readInto(params, "domeEyeY", dome_.eye.y);
+    readInto(params, "domeEyeZ", dome_.eye.z);
+
+    // the screen faces the user, straight ahead of the hand
+    readInto(params, "screenDistance", screen_.center.y);
+    readInto(params, "screenWidth", screen_.width);
+    readInto(params, "screenHeight", screen_.height);
+
+    readInto(params, "sweepThreshold", sweep_.threshold);
+    readInto(params, "sweepWindowMs", sweep_.windowMs);
+    readInto(params, "sweepSmoothMs", sweep_.smoothMs);
+    readInto(params, "sweepMinInterval", sweep_.minInterval);
+    // 1 up only, -1 down only, 0 both
+    const double watch = numberAt(params, "sweepWatch", static_cast<double>(sweep_.watch));
+    sweep_.watch = watch > 0.5    ? puara_gestures::Sweep::Up
+                   : watch < -0.5 ? puara_gestures::Sweep::Down
+                                  : puara_gestures::Sweep::Both;
   }
 
   Napi::Value SetParams(const Napi::CallbackInfo& info)
@@ -229,8 +300,17 @@ private:
 
     double accel[3] = {0, 0, 0};
     double gyro[3] = {0, 0, 0};
+    double orientation[3] = {0, 0, 0};
     vectorAt(frame, "accel", accel, 3);
     vectorAt(frame, "gyro", gyro, 3);
+    vectorAt(frame, "orientation", orientation, 3);
+
+    // seconds since the previous frame, for the pointer smoothing
+    const auto now = std::chrono::steady_clock::now();
+    const double dt
+        = timed_ ? std::chrono::duration<double>(now - lastUpdate_).count() : 0.0;
+    lastUpdate_ = now;
+    timed_ = true;
 
     // gravity estimate, and the gravity-free acceleration the movement
     // descriptors actually want
@@ -263,8 +343,38 @@ private:
     // ## rotation, straight from the gyroscope
     spin_.update(puara_gestures::Coord3D{gyro[0], gyro[1], gyro[2]});
 
-    // ## orientation from acceleration alone (no magnetometer in a browser)
+    // ## orientation from acceleration alone (no raw magnetometer in a browser)
     tiltRoll_.update(puara_gestures::Coord3D{accel[0], accel[1], accel[2]});
+
+    // ## pointing, from the deviceorientation angles [alpha, beta, gamma]
+    // Alpha starts at an arbitrary heading, so the calibration matters. Buttons
+    // named `centre` and `align` on the phone's surface (the constellation
+    // surface has both) drive it. A press of `centre` gives the current
+    // direction azimuth 0. Holding `align` freezes the output, and its release
+    // maps the phone's aim onto the frozen cursor.
+    pointer_.updateW3C(orientation[0], orientation[1], orientation[2], dt);
+    bool centre = false;
+    bool align = false;
+    Napi::Value controls = frame.Get("controls");
+    if(controls.IsObject())
+    {
+      centre = flagAt(controls.As<Napi::Object>(), "centre", false);
+      align = flagAt(controls.As<Napi::Object>(), "align", false);
+    }
+    if(centre && !centreHeld_)
+      pointer_.center(0.0);
+    if(align && !alignHeld_)
+      pointer_.beginAlign();
+    else if(!align && alignHeld_)
+      pointer_.endAlign();
+    centreHeld_ = centre;
+    alignHeld_ = align;
+
+    dome_.update(pointer_.direction);
+    screen_.update(pointer_.direction);
+
+    // ## a raise or a drop of the arm, from the pointing elevation in degrees
+    sweep_.update(pointer_.elevation);
 
     // ## touch
     Napi::Value touchesValue = frame.Get("touches");
@@ -323,6 +433,17 @@ private:
     Fields out(env);
     out.vec("shake", shake.x, shake.y, shake.z)
         .vec("jab", jab.x, jab.y, jab.z)
+        // The jab events (one trigger per jab). `jab` above keeps the address
+        // of the JS port it is compared with.
+        .group(
+            "jabEvent",
+            Fields(env)
+                .flag("trigger", jab_.triggered())
+                .num("strongest", jab_.strongest())
+                .num("magnitude", jab_.magnitude())
+                .vec("direction", jab_.x.direction, jab_.y.direction, jab_.z.direction)
+                .vec("intensity", jab_.x.intensity, jab_.y.intensity, jab_.z.intensity)
+                .vec("count", jab_.x.count, jab_.y.count, jab_.z.count))
         .num("envelope", envelope_.current_value())
         .group(
             "impact", Fields(env)
@@ -362,7 +483,9 @@ private:
                     spin_.z.revolutions)
                 .vec(
                     "turns", static_cast<double>(spin_.x.turns),
-                    static_cast<double>(spin_.y.turns), static_cast<double>(spin_.z.turns)))
+                    static_cast<double>(spin_.y.turns), static_cast<double>(spin_.z.turns))
+                .vec(
+                    "direction", spin_.x.direction, spin_.y.direction, spin_.z.direction))
         .group(
             "orientation", Fields(env)
                                .num("tilt", tiltRoll_.current_tilt_value())
@@ -374,7 +497,14 @@ private:
                           .num("interval", rhythm_.interval)
                           .num("frequency", rhythm_.frequency)
                           .num("period", rhythm_.period)
-                          .num("tempo", rhythm_.tempo))
+                          .num("tempo", rhythm_.tempo)
+                          .num("figure", rhythm_.figure)
+                          .num("subdivision", rhythm_.subdivision)
+                          .num("beat", rhythm_.beat)
+                          .num("bar", rhythm_.bar)
+                          .vec(
+                              "timeSignature", rhythm_.timeSignatureNumerator,
+                              rhythm_.timeSignatureDenominator))
         .group(
             "ribbon", Fields(env)
                           .num("position", ribbon_.position)
@@ -389,6 +519,8 @@ private:
                               .num("spread", multitouch_.spread)
                               .num("rotation", multitouch_.rotation)
                               .num("angle", multitouch_.angle)
+                              .num("distanceDelta", multitouch_.distanceDelta)
+                              .num("rotationDelta", multitouch_.rotationDelta)
                               .flag("engaged", touchCount > 1))
         .group(
             "button", Fields(env)
@@ -400,7 +532,33 @@ private:
                           .flag("hold", button_.hold)
                           .num("pressTime", button_.pressTime))
         .vec("brush", brushRubX_.brush.value, brushRubY_.brush.value)
-        .vec("rub", brushRubX_.rub.value, brushRubY_.rub.value);
+        .vec("rub", brushRubX_.rub.value, brushRubY_.rub.value)
+        .group(
+            "pointer", Fields(env)
+                           .vec("direction", pointer_.direction)
+                           .num("azimuth", pointer_.azimuth)
+                           .num("elevation", pointer_.elevation)
+                           .vec("rawDirection", pointer_.rawDirection)
+                           .flag("aligning", pointer_.aligning))
+        .group(
+            "dome", Fields(env)
+                        .flag("hit", dome_.hit)
+                        .num("azimuth", dome_.azimuth)
+                        .num("elevation", dome_.elevation)
+                        .vec("fisheye", dome_.fisheye.x, dome_.fisheye.y)
+                        .vec("equirect", dome_.equirect.x, dome_.equirect.y))
+        .group(
+            "screen", Fields(env)
+                          .flag("hit", screen_.hit)
+                          .flag("inside", screen_.inside)
+                          .vec("position", screen_.position.x, screen_.position.y))
+        .group(
+            "sweep", Fields(env)
+                         .flag("trigger", sweep_.trigger)
+                         .num("direction", sweep_.direction)
+                         .num("intensity", sweep_.intensity)
+                         .num("count", sweep_.count)
+                         .num("smoothed", sweep_.smoothed));
 
     return out.object();
   }
@@ -421,6 +579,15 @@ private:
   puara_gestures::Button button_;
   puara_gestures::BrushRubDetector brushRubX_;
   puara_gestures::BrushRubDetector brushRubY_;
+  puara_gestures::Pointer pointer_;
+  puara_gestures::PointerSphere dome_;
+  puara_gestures::PointerPlane screen_;
+  puara_gestures::Sweep sweep_;
+
+  std::chrono::steady_clock::time_point lastUpdate_{};
+  bool timed_ = false;
+  bool centreHeld_ = false;
+  bool alignHeld_ = false;
 
   double gravity_[3] = {0, 0, 0};
   bool gravitySeeded_ = false;

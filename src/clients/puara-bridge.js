@@ -470,6 +470,22 @@ async function bootstrap() {
     return bank;
   }
 
+  // The held buttons of a phone's plugin surface, by name. The addon reads
+  // `centre` and `align` (the constellation surface has both) to calibrate its
+  // Pointer. `held` tracks them whatever the surface stream toggle says, but
+  // the phone only sends them while that stream is on.
+  function heldButtons(id) {
+    const state = held.get(id);
+    const entry = state && state.surface ? catalogEntry(state.surface) : null;
+    const buttons = {};
+    if (entry !== null) {
+      buttonOutputs(entry).forEach(({ name }, bit) => {
+        buttons[name] = (state.buttons >> bit) & 1;
+      });
+    }
+    return buttons;
+  }
+
   function runNativeGestures() {
     if (Bank === null) {
       return;
@@ -480,7 +496,9 @@ async function bootstrap() {
       const outputs = bankFor(id).update({
         accel: player.get('accel'),
         gyro: player.get('gyro'),
+        orientation: player.get('orientation'),
         touches: player.get('touches'),
+        controls: heldButtons(id),
       });
 
       nativeSnapshot[id] = outputs;

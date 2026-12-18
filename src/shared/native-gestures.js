@@ -34,6 +34,23 @@ export const NATIVE_PARAMS = [
   { key: 'jabThreshold', label: 'jab: threshold (m/s²)', min: 0, max: 100, step: 0.5, default: 5 },
   { key: 'buttonCountInterval', label: 'button: count window (ms)', min: 50, max: 2000, step: 10, default: 200 },
   { key: 'buttonHoldInterval', label: 'button: hold (ms)', min: 100, max: 20000, step: 100, default: 5000 },
+  { key: 'jabMinInterval', label: 'jab: refractory (ms)', min: 0, max: 2000, step: 10, default: 0 },
+  { key: 'rhythmEstimateTimeSignature', label: 'rhythm: guess the meter (0/1)', min: 0, max: 1, step: 1, default: 0 },
+  { key: 'pointerAxis', label: 'pointer: axis (0 top edge, 1 back camera)', min: 0, max: 1, step: 1, default: 0 },
+  { key: 'pointerSmoothing', label: 'pointer: smoothing (s)', min: 0, max: 1, step: 0.01, default: 0.05 },
+  { key: 'domeRadius', label: 'dome: radius (m)', min: 0.5, max: 30, step: 0.5, default: 9 },
+  { key: 'domeFov', label: 'dome: fisheye aperture (°)', min: 90, max: 360, step: 5, default: 180 },
+  { key: 'domeEyeX', label: 'dome: seat x, right of centre (m)', min: -15, max: 15, step: 0.1, default: 0 },
+  { key: 'domeEyeY', label: 'dome: seat y, front of centre (m)', min: -15, max: 15, step: 0.1, default: 0 },
+  { key: 'domeEyeZ', label: 'dome: hand z, above centre (m)', min: -15, max: 15, step: 0.1, default: 0 },
+  { key: 'screenDistance', label: 'screen: distance ahead (m)', min: 0.1, max: 30, step: 0.1, default: 2 },
+  { key: 'screenWidth', label: 'screen: width (m)', min: 0.1, max: 30, step: 0.1, default: 1.6 },
+  { key: 'screenHeight', label: 'screen: height (m)', min: 0.1, max: 30, step: 0.1, default: 0.9 },
+  { key: 'sweepThreshold', label: 'sweep: change of elevation (°)', min: 1, max: 180, step: 1, default: 54 },
+  { key: 'sweepWindowMs', label: 'sweep: window (ms)', min: 50, max: 3000, step: 10, default: 600 },
+  { key: 'sweepSmoothMs', label: 'sweep: low-pass (ms)', min: 0, max: 1000, step: 10, default: 120 },
+  { key: 'sweepMinInterval', label: 'sweep: refractory (ms)', min: 0, max: 5000, step: 50, default: 800 },
+  { key: 'sweepWatch', label: 'sweep: direction (1 up, -1 down, 0 both)', min: -1, max: 1, step: 1, default: 0 },
 ];
 
 export const NATIVE_PARAM_DEFAULTS = Object.fromEntries(
@@ -44,7 +61,7 @@ export const NATIVE_PARAM_DEFAULTS = Object.fromEntries(
 // them. Emitted as a bang when they fire instead of being diffed like a level,
 // because the interesting event is the transition and a 30 Hz tick can carry a
 // true and its own false inside one frame.
-const MOMENTARY = new Set(['strike', 'onset', 'offset', 'landed', 'tap', 'doubleTap', 'tripleTap']);
+const MOMENTARY = new Set(['strike', 'onset', 'offset', 'landed', 'tap', 'doubleTap', 'tripleTap', 'trigger']);
 
 // Walks whatever the addon returned into flat OSC-ready entries. Deliberately
 // generic: a descriptor added to the C++ side shows up as soon as the addon
