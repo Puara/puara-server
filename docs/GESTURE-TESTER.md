@@ -7,10 +7,15 @@ native addon: the install scripts build it when a puara-gestures checkout and a
 C++ compiler are available, and without it the audience system runs exactly as
 before (the bridge says so at startup).
 
-Which library code is under test is whatever branch your puara-gestures checkout
-is on. Use `development`, where new descriptors and utils land before they reach
-`main` (the addon does not compile against `main`). To test PRs that are still
-open, build a branch from them on top of `development` with
+The library code under test is whatever your puara-gestures checkout holds. Each
+branch of puara-server names the puara-gestures version its addon is built for
+in `native/puara-gestures.ref`, which the install scripts and CI read. On `main`
+it is a release tag (`v1.1.1`). The `gesture-tester` branch names `development`,
+where new descriptors and utils land before a release, and stays as the
+permanent test bench for them. It is never merged into `main`. Gestures that
+prove good on it are added to `main`, which then moves its tag to the release
+that contains them. To test PRs that are still open, build a branch from them on
+top of `development` with
 [`scripts/combine-gestures-prs.sh`](./COMBINE-GESTURES-PRS.md).
 
 ## What it does
@@ -56,7 +61,7 @@ than it would on a device. Compare shapes and values, not latency.
 ## Install and run
 
 ```sh
-git clone --recursive --branch development https://github.com/Puara/puara-gestures ../puara-gestures
+git clone --recursive --branch "$(cat native/puara-gestures.ref)" https://github.com/Puara/puara-gestures ../puara-gestures
 
 ./scripts/install.sh     # builds the addon as one of its steps
 ./scripts/start.sh       # server + bridge, as usual
@@ -78,8 +83,15 @@ missing, so it can replace the `git clone` above:
 ./scripts/combine-gestures-prs.sh 136 137 --build   # or only these PR numbers
 ```
 
-An existing checkout on `main` fails the addon build. Switch it with
-`git -C ../puara-gestures fetch origin && git -C ../puara-gestures switch development`.
+A checkout older than the version in `native/puara-gestures.ref` fails the addon
+build on the first descriptor it lacks. Switch it to that version with these
+commands:
+
+```sh
+git -C ../puara-gestures fetch origin "$(cat native/puara-gestures.ref)"
+git -C ../puara-gestures checkout --detach FETCH_HEAD
+git -C ../puara-gestures submodule update --init --recursive
+```
 
 See [COMBINE-GESTURES-PRS.md](./COMBINE-GESTURES-PRS.md).
 

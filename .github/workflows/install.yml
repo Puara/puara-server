@@ -50,12 +50,12 @@ jobs:
         with:
           node-version: 22
 
-      # The addon uses descriptors that are on puara-gestures' development
-      # branch and not yet on its main, so CI builds against development (the
-      # same clone command as docs/GESTURE-TESTER.md).
-      - name: Clone puara-gestures (development) beside this repo
+      # The addon is built for the puara-gestures tag or branch named in
+      # native/puara-gestures.ref (a release on main, development on the
+      # gesture-tester branch), with the clone command of docs/GESTURE-TESTER.md.
+      - name: Clone puara-gestures beside this repo
         shell: bash
-        run: git clone --recursive --branch development https://github.com/Puara/puara-gestures ../puara-gestures
+        run: git clone --recursive --branch "$(tr -d '[:space:]' < native/puara-gestures.ref)" https://github.com/Puara/puara-gestures ../puara-gestures
 
       - name: Install (Linux)
         if: runner.os == 'Linux'

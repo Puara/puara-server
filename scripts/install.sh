@@ -159,11 +159,14 @@ fi
 # failing.
 step "Building the puara-gestures addon"
 GESTURES_PATH="${PUARA_GESTURES_PATH:-$(cd "${REPO_ROOT}/.." && pwd)/puara-gestures}"
+# The tag or branch of puara-gestures the addon is built for (a release on
+# main, development on the gesture-tester branch).
+GESTURES_REF="$(tr -d '[:space:]' < "${REPO_ROOT}/native/puara-gestures.ref")"
 
 if [ ! -f "${GESTURES_PATH}/include/puara/gestures.h" ]; then
   warn "puara-gestures not found at ${GESTURES_PATH}"
-  skip "clone its development branch beside this repo, or set PUARA_GESTURES_PATH, and rerun"
-  skip "git clone --recursive --branch development https://github.com/Puara/puara-gestures \"${GESTURES_PATH}\""
+  skip "clone ${GESTURES_REF} beside this repo, or set PUARA_GESTURES_PATH, and rerun"
+  skip "git clone --recursive --branch ${GESTURES_REF} https://github.com/Puara/puara-gestures \"${GESTURES_PATH}\""
   skip "the server still runs; there will be no /puara/gestures output"
 elif [ ! -f "${GESTURES_PATH}/3rdparty/IMU_Sensor_Fusion/imu_orientation.cpp" ]; then
   warn "${GESTURES_PATH} is missing its 3rdparty submodule"
@@ -177,7 +180,9 @@ elif [ "$OS" = linux ] && ! command -v c++ >/dev/null 2>&1 && ! command -v g++ >
   skip "install build-essential (or your distro's g++) and rerun"
 else
   ok "puara-gestures at ${GESTURES_PATH}"
-  ok "on branch $(git -C "$GESTURES_PATH" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '(not a git checkout)')"
+  GESTURES_AT="$(git -C "$GESTURES_PATH" describe --tags --exact-match 2>/dev/null \
+    || git -C "$GESTURES_PATH" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '(not a git checkout)')"
+  ok "on ${GESTURES_AT} (the addon is built for ${GESTURES_REF})"
   # node-gyp downloads the matching node headers into ~/.cache/node-gyp on first
   # use. Offline machines that carry system headers (a distro nodejs-dev) can be
   # pointed at them instead, so try that before giving up.
@@ -187,11 +192,14 @@ else
     ok "addon built against system node headers"
   else
     warn "addon build failed — see ${ADDON_LOG}"
-    # The addon uses descriptors that are on puara-gestures' development
-    # branch, so a checkout of that repo's main fails on the first one it lacks.
+    # A checkout older than the version the addon is built for fails on the
+    # first descriptor it lacks.
     if grep -qE "namespace .puara_gestures." "$ADDON_LOG"; then
-      skip "this checkout lacks descriptors the addon uses (they are on puara-gestures' development branch)"
-      skip "switch to it, then rerun: git -C '${GESTURES_PATH}' fetch origin && git -C '${GESTURES_PATH}' switch development"
+      skip "this checkout lacks descriptors the addon uses (it is built for puara-gestures ${GESTURES_REF})"
+      skip "switch the checkout to that version, then rerun:"
+      skip "git -C '${GESTURES_PATH}' fetch origin ${GESTURES_REF}"
+      skip "git -C '${GESTURES_PATH}' checkout --detach FETCH_HEAD"
+      skip "git -C '${GESTURES_PATH}' submodule update --init --recursive"
     fi
     skip "the server still runs, without the C++ descriptors"
   fi

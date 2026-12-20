@@ -1,9 +1,11 @@
 // Resolves the puara-gestures checkout the addon compiles against.
 //
-// This branch exists to test that library, so the source of truth is a working
-// copy on disk, not a package version: point PUARA_GESTURES_PATH at any clone
-// and rebuild to test that branch. The default is a sibling of this repo, which
-// is how the two are normally cloned.
+// The source is a working copy on disk. Point PUARA_GESTURES_PATH at any clone
+// and rebuild to test it. The default is a sibling of this repo, which is how
+// the two are normally cloned. puara-gestures.ref, beside this file, names the
+// tag or branch of the library this branch of puara-server is built for (a
+// release on main, development on the gesture-tester branch). The install
+// scripts and CI read it too.
 //
 // Consumed from binding.gyp, which can only call out to `node -p`, so every
 // value here is a plain string.
@@ -12,6 +14,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const DEFAULT_PATH = path.resolve(__dirname, '..', '..', 'puara-gestures');
+
+const ref = fs.readFileSync(path.join(__dirname, 'puara-gestures.ref'), 'utf8').trim();
 
 const root = path.resolve(process.env.PUARA_GESTURES_PATH || DEFAULT_PATH);
 
@@ -28,8 +32,8 @@ function verify() {
   if (!fs.existsSync(root)) {
     throw new Error(
       `puara-gestures not found at ${root}\n`
-      + 'Clone its development branch beside this repo, or set PUARA_GESTURES_PATH to your checkout:\n'
-      + '  git clone --recursive --branch development https://github.com/Puara/puara-gestures');
+      + `Clone ${ref} beside this repo, or set PUARA_GESTURES_PATH to your checkout:\n`
+      + `  git clone --recursive --branch ${ref} https://github.com/Puara/puara-gestures`);
   }
   for (const [relative, what] of Object.entries(required)) {
     if (!fs.existsSync(path.join(root, relative))) {
@@ -42,6 +46,7 @@ verify();
 
 module.exports = {
   root,
+  ref,
   include: path.join(root, 'include'),
   thirdparty: path.join(root, '3rdparty'),
   eigen: path.join(root, '3rdparty', 'eigen'),
