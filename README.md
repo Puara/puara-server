@@ -433,6 +433,7 @@ surfaces/                     # touch surface plugins — guide in surfaces/READ
 native/                       # optional: the puara-gestures C++ addon
 ├── binding.gyp               # C++20 build against a puara-gestures checkout
 ├── gestures-path.cjs         # where that checkout is
+├── puara-gestures.ref        # the puara-gestures tag or branch it is built for
 └── src/puara_addon.cpp       # one descriptor bank per phone
 docs/
 ├── NAMESPACE.md              # the OSC contract (versioned, currently 0.6.0)

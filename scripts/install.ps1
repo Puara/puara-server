@@ -141,17 +141,20 @@ if ($env:PUARA_GESTURES_PATH) {
 } else {
   $GesturesPath = Join-Path (Split-Path -Parent $RepoRoot) 'puara-gestures'
 }
+# The tag or branch of puara-gestures the addon is built for (a release on
+# main, development on the gesture-tester branch).
+$GesturesRef = (Get-Content -Raw -Path (Join-Path $RepoRoot 'native\puara-gestures.ref')).Trim()
 
 if (-not (Test-Path (Join-Path $GesturesPath 'include\puara\gestures.h'))) {
   Warn "puara-gestures not found at $GesturesPath"
-  Skip 'clone its development branch beside this repo, or set PUARA_GESTURES_PATH, and rerun'
-  Skip "git clone --recursive --branch development https://github.com/Puara/puara-gestures `"$GesturesPath`""
+  Skip "clone $GesturesRef beside this repo, or set PUARA_GESTURES_PATH, and rerun"
+  Skip "git clone --recursive --branch $GesturesRef https://github.com/Puara/puara-gestures `"$GesturesPath`""
   Skip 'the server still runs; there will be no /puara/gestures output'
 } elseif (-not (Test-Path (Join-Path $GesturesPath '3rdparty\IMU_Sensor_Fusion\imu_orientation.cpp'))) {
   Warn "$GesturesPath is missing its 3rdparty submodule"
   Skip "run: git -C `"$GesturesPath`" submodule update --init --recursive"
 } else {
-  Ok "puara-gestures at $GesturesPath"
+  Ok "puara-gestures at $GesturesPath (the addon is built for $GesturesRef)"
   $env:PUARA_GESTURES_PATH = $GesturesPath
   # node-gyp finds Visual Studio and Python itself; read its log for which is
   # missing rather than guessing beforehand
@@ -167,11 +170,12 @@ if (-not (Test-Path (Join-Path $GesturesPath 'include\puara\gestures.h'))) {
     } elseif ($LogText -match 'find any Python') {
       Skip 'node-gyp needs Python 3: winget install Python.Python.3.12, then rerun'
     } elseif ($LogText -match 'namespace .puara_gestures.') {
-      # the addon uses descriptors that are on puara-gestures' development branch
-      Skip "this checkout lacks descriptors the addon uses (they are on puara-gestures' development branch)"
-      Skip 'switch to it, then rerun:'
-      Skip "git -C `"$GesturesPath`" fetch origin"
-      Skip "git -C `"$GesturesPath`" switch development"
+      # a checkout older than the version the addon is built for
+      Skip "this checkout lacks descriptors the addon uses (it is built for puara-gestures $GesturesRef)"
+      Skip 'switch the checkout to that version, then rerun:'
+      Skip "git -C `"$GesturesPath`" fetch origin $GesturesRef"
+      Skip "git -C `"$GesturesPath`" checkout --detach FETCH_HEAD"
+      Skip "git -C `"$GesturesPath`" submodule update --init --recursive"
     }
     Skip 'the server still runs, without the C++ descriptors'
   }
