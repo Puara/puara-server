@@ -199,24 +199,22 @@ reported.
 
 ## Notes for the library
 
-Found while wiring this up, in `combined-descriptors`. None of them block this
-branch:
+We found these points in puara-gestures while wiring up this branch. The list
+below gives their state on `development` at 9982c39:
 
-- **`descriptors/button.h:112`** — `value = value;` is a self-assignment. Judging
-  by the surrounding code it was meant to store the reading, and as written the
-  statement does nothing.
-- **`descriptors/button.h`** — `count` is `unsigned int` (line 92) but is
-  assigned `-1` when a hold ends, which wraps to `4294967295` rather than acting
-  as the "reset to zero on the next increment" the arithmetic seems to expect.
-  `-Wsign-compare` flags the comparison this feeds.
-- **`descriptors/multitouch.h`** — `setAnchor()` is private while `anchor()` is
-  public; calling `anchor()` *before* the first `update()` of a pair pins the
-  reference to a zero distance, so `scale` stays `1.0` for the whole gesture. The
-  working order is `reset()` then `update()`, which takes the reference itself.
-  Worth a note in the class docs — the public method looks like the way to start
-  a gesture.
-- The quaternion filters emit a number of `-Wunused-variable` warnings
-  (`madgwickQuaternion.h`, `mahonyQuaternion.h`).
+- **Fixed in #159.** `descriptors/button.h` held a self-assignment
+  (`value = value;`) with no effect, and #159 removed it. `update()` now takes a
+  `double` and compares it with a `double` threshold.
+- **Fixed in #162.** The end of a hold set the unsigned `Button::count` to -1.
+  When `countInterval` was longer than the hold, `count` read 4294967295 until
+  the tap window closed. The release of a hold now sets `count` to 0.
+- **Documented in #161.** `MultiTouch::anchor()` copies the geometry of the last
+  update, so a call before the first update of a new gesture keeps the old
+  reference and `scale` stays 1. The class docs now say to call `reset()` before
+  the first update of a gesture, or `anchor()` after an update.
+- **Still open.** The Madgwick and Mahony filters (`utils/madgwickQuaternion.h`
+  and `utils/mahonyQuaternion.h`) declare unused variables that
+  `-Wunused-variable` reports.
 
 ## Files
 
