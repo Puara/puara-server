@@ -202,16 +202,19 @@ reported.
 We found these points in puara-gestures while wiring up this branch. The list
 below gives their state on `development` at 9982c39:
 
-- **Fixed in #159.** `descriptors/button.h` held a self-assignment
-  (`value = value;`) with no effect, and #159 removed it. `update()` now takes a
-  `double` and compares it with a `double` threshold.
-- **Fixed in #162.** The end of a hold set the unsigned `Button::count` to -1.
-  When `countInterval` was longer than the hold, `count` read 4294967295 until
-  the tap window closed. The release of a hold now sets `count` to 0.
-- **Documented in #161.** `MultiTouch::anchor()` copies the geometry of the last
-  update, so a call before the first update of a new gesture keeps the old
-  reference and `scale` stays 1. The class docs now say to call `reset()` before
-  the first update of a gesture, or `anchor()` after an update.
+- **Fixed in [puara-gestures#159](https://github.com/Puara/puara-gestures/pull/159).**
+  `descriptors/button.h` held a self-assignment (`value = value;`) with no
+  effect, and that PR removed it. `update()` now takes a `double` and compares
+  it with a `double` threshold.
+- **Fixed in [puara-gestures#162](https://github.com/Puara/puara-gestures/pull/162).**
+  The end of a hold set the unsigned `Button::count` to -1. When
+  `countInterval` was longer than the hold, `count` read 4294967295 until the
+  tap window closed. The release of a hold now sets `count` to 0.
+- **Documented in [puara-gestures#161](https://github.com/Puara/puara-gestures/pull/161).**
+  `MultiTouch::anchor()` copies the geometry of the last update, so a call
+  before the first update of a new gesture keeps the old reference and `scale`
+  stays 1. The class docs now say to call `reset()` before the first update of
+  a gesture, or `anchor()` after an update.
 - **Still open.** The Madgwick and Mahony filters (`utils/madgwickQuaternion.h`
   and `utils/mahonyQuaternion.h`) declare unused variables that
   `-Wunused-variable` reports.
