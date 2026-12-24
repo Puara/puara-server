@@ -10,7 +10,7 @@ before (the bridge says so at startup).
 The library code under test is whatever your puara-gestures checkout holds. Each
 branch of puara-server names the puara-gestures version its addon is built for
 in `native/puara-gestures.ref`, which the install scripts and CI read. On `main`
-it is a release tag (`v1.1.1`). The `gesture-tester` branch names `development`,
+it is a release tag (`v1.2.0`). The `gesture-tester` branch names `development`,
 where new descriptors and utils land before a release, and stays as the
 permanent test bench for them. It is never merged into `main`. Gestures that
 prove good on it are added to `main`, which then moves its tag to the release
