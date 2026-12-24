@@ -51,11 +51,43 @@ export const NATIVE_PARAMS = [
   { key: 'sweepSmoothMs', label: 'sweep: low-pass (ms)', min: 0, max: 1000, step: 10, default: 120 },
   { key: 'sweepMinInterval', label: 'sweep: refractory (ms)', min: 0, max: 5000, step: 50, default: 800 },
   { key: 'sweepWatch', label: 'sweep: direction (1 up, -1 down, 0 both)', min: -1, max: 1, step: 1, default: 0 },
+  { key: 'comboGapMs', label: 'combo: pause between steps (ms)', min: 20, max: 2000, step: 10, default: 200 },
+  { key: 'comboWindowMs', label: 'combo: whole command (ms)', min: 50, max: 5000, step: 50, default: 600 },
+  { key: 'comboChargeMs', label: 'combo: hold (ms)', min: 50, max: 5000, step: 50, default: 800 },
+  { key: 'comboSimultaneousMs', label: 'combo: chord (ms)', min: 0, max: 500, step: 5, default: 50 },
+  { key: 'comboMinInterval', label: 'combo: refractory (ms)', min: 0, max: 5000, step: 50, default: 0 },
+  { key: 'comboAllowNoise', label: 'combo: accept other inputs between steps (0/1)', min: 0, max: 1, step: 1, default: 1 },
+  { key: 'comboLenientDiagonals', label: 'combo: accept a skipped diagonal (0/1)', min: 0, max: 1, step: 1, default: 1 },
+  { key: 'comboStickDeadzone', label: 'combo: stick deadzone', min: 0, max: 1, step: 0.05, default: 0.5 },
+  { key: 'phraseGapMs', label: 'phrase: pause between gestures (ms)', min: 100, max: 5000, step: 50, default: 1500 },
+  { key: 'phraseWindowMs', label: 'phrase: whole phrase (ms)', min: 100, max: 10000, step: 100, default: 3000 },
+  { key: 'phraseChargeMs', label: 'phrase: hold (ms)', min: 50, max: 5000, step: 50, default: 800 },
 ];
 
-export const NATIVE_PARAM_DEFAULTS = Object.fromEntries(
-  NATIVE_PARAMS.map(({ key, default: value }) => [key, value]),
-);
+// Commands of the two Combo descriptors, { name: sequence }, in the notation of
+// docs/combo.md in puara-gestures. The first one has priority. A block in
+// config/puara.yaml replaces the whole list. The names a sequence can use are
+// in kComboButtons, kPhraseEvents and kPhraseStates (native/src/puara_addon.cpp).
+export const NATIVE_COMMANDS = {
+  comboCommands: {
+    shoryuken: '623south',
+    hadouken: '236south',
+    tatsumaki: '214east',
+    sonicboom: '[4]6south',
+    chord: 'west&north',
+    dash: '66',
+  },
+  phraseCommands: {
+    raisedrop: 'sweepUp > sweepDown',
+    jabdouble: 'jabX+ > doubletap',
+    holdjab: '[touch] > jabY+',
+  },
+};
+
+export const NATIVE_PARAM_DEFAULTS = {
+  ...Object.fromEntries(NATIVE_PARAMS.map(({ key, default: value }) => [key, value])),
+  ...NATIVE_COMMANDS,
+};
 
 // Momentary flags: true for exactly one update() of the descriptor that owns
 // them. Emitted as a bang when they fire instead of being diffed like a level,
@@ -84,6 +116,8 @@ export function flatten(outputs, prefix = []) {
       });
     } else if (typeof value === 'number') {
       entries.push({ address, values: [value], type: 'float', momentary: false });
+    } else if (typeof value === 'string') {
+      entries.push({ address, values: [value], type: 'string', momentary: false });
     } else if (value !== null && typeof value === 'object') {
       entries.push(...flatten(value, trail));
     }

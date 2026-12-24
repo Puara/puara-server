@@ -214,6 +214,34 @@ nativeGestures:
   sweepSmoothMs: 120           # ms low-pass on the elevation
   sweepMinInterval: 800        # ms between two sweeps
   sweepWatch: 0                # 1 up only, -1 down only, 0 both
+  comboGapMs: 200              # ms between two steps of a command
+  comboWindowMs: 600           # ms for a whole command, without its holds
+  comboChargeMs: 800           # ms that a hold ([4]) lasts
+  comboSimultaneousMs: 50      # ms between the buttons of a chord (west&north)
+  comboMinInterval: 0          # ms between two commands
+  comboAllowNoise: 1           # 1 accepts other inputs between the steps
+  comboLenientDiagonals: 1     # 1 accepts 26 for 236
+  comboStickDeadzone: 0.5      # below this distance the stick is neutral
+  phraseGapMs: 1500            # ms between two gestures of a phrase
+  phraseWindowMs: 3000         # ms for a whole phrase, without its holds
+  phraseChargeMs: 800          # ms that a hold ([touch]) lasts
+  # name: "sequence", in the notation of docs/combo.md in puara-gestures. The
+  # first command has priority, and a phone reads the list when it joins.
+  # comboCommands names the digits 1 to 9 (the d-pad or the left stick), south,
+  # east, west, north, l1, r1, l2, r2, select and start.
+  comboCommands:
+    shoryuken: "623south"
+    hadouken: "236south"
+    tatsumaki: "214east"
+    sonicboom: "[4]6south"
+    chord: "west&north"
+    dash: "66"
+  # phraseCommands names jabX+, jabX-, jabY+, jabY-, jabZ+, jabZ-, sweepUp,
+  # sweepDown, tap, doubletap, tripletap, touch and still.
+  phraseCommands:
+    raisedrop: "sweepUp > sweepDown"
+    jabdouble: "jabX+ > doubletap"
+    holdjab: "[touch] > jabY+"
 
 # Dome sections. Each zone gets its own QR code (player URL + ?zone=<name>).
 # A plain QR (no param) lands in "default".

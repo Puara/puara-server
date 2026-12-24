@@ -130,11 +130,11 @@ multi-argument messages (`shake fff`), booleans become `i`.
 
 Levels are sent **on change**, so an idle phone does not restate every address at
 each tick. Momentary flags (`strike`, `onset`, `offset`, `landed`, `tap`,
-`doubleTap`, `tripleTap`, and the `trigger` of `jabEvent` and `sweep`) are sent
-as a bang when they fire, because they are true for exactly one `update()` and a
+`doubleTap`, `tripleTap`, and the `trigger` of `jabEvent`, `sweep`, `combo` and
+`phrase`) are sent as a bang when they fire, because they are true for exactly one `update()` and a
 30 Hz tick can contain both the true and its own false.
 
-The 36 constants in *puara-gestures constants (C++)* apply live, per phone, with
+The 47 constants in *puara-gestures constants (C++)* apply live, per phone, with
 no rebuild — the C++ objects take them through `setParams()`. They are seeded
 from the `nativeGestures` block of `config/puara.yaml` and are **separate** from
 the `gestures` block, which tunes the JS ports. Two implementations, two sets of
@@ -158,6 +158,8 @@ Chosen by what a phone browser can actually measure.
 | `Pointer` | `deviceorientation` angles | calibrated with the `centre` and `align` buttons of the constellation surface (see below) |
 | `PointerSphere`, `PointerPlane` | `Pointer`'s direction | a dome (`dome`) and a screen (`screen`), set by the `dome*` and `screen*` constants |
 | `Sweep` | `Pointer`'s elevation, in degrees | a raise or a drop of the arm |
+| `Combo` (`combo`), `Numpad` | the buttons, the d-pad and the left stick of the gamepad surface | sequences such as `236south` (see below) |
+| `Combo` (`phrase`) | the gestures of the other descriptors | sequences such as `sweepUp > sweepDown` (see below) |
 
 `Jab3D` reports twice. `jab` is its `current_value()`, at the address of the JS
 port it is compared with. `jabEvent` gives the events of the library since 1.1.0
@@ -181,6 +183,42 @@ Any surface with buttons named `centre` and `align` works the same way. The
 library's [pointer guide](https://github.com/Puara/puara-gestures/blob/development/docs/pointer.md)
 explains the calibration, the dome and screen outputs, and the parallax of a
 seat away from the centre (the `domeEye*` constants).
+
+### Sequences
+
+Two `Combo` run for each phone. The library's
+[combo guide](https://github.com/Puara/puara-gestures/blob/development/docs/combo.md)
+explains the notation, the timing, and the limits.
+
+- **`combo`** reads the gamepad surface. Pick it on the dashboard and turn the
+  surface stream on. The digits 1 to 9 come from the d-pad, or from the left
+  stick when no arm of the d-pad is held. The other names are `south`, `east`,
+  `west`, `north`, `l1`, `r1`, `l2`, `r2`, `select` and `start`. Any surface with
+  buttons of these names works the same way.
+- **`phrase`** reads gestures: `jabX+`, `jabX-`, `jabY+`, `jabY-`, `jabZ+`,
+  `jabZ-`, `sweepUp`, `sweepDown`, `tap`, `doubletap` and `tripletap`, which have
+  no duration, and `touch` and `still`, which can be held (`[touch]`).
+
+The commands are in the `comboCommands` and `phraseCommands` blocks of
+`config/puara.yaml`, written `name: "sequence"`. The first one has priority. A
+change needs a restart, and the bridge names every command that `Combo` refuses:
+
+```
+> puara-gestures command ignored: comboCommands.broken (236A): the sequence uses an unknown name
+```
+
+The `combo*` and `phrase*` constants tune the timing live. The defaults of
+`Combo` are starting points for a stick and buttons, and finding better ones by
+playing is the reason to have it here.
+
+`trigger` is the last message of a command, so `name`, `index` and `speed` have
+already arrived. They are sent on change, like every level: a command played
+twice sends its `trigger` and its `count` twice, and its `name` once.
+
+The bridge passes each change of the surface to `Combo` when it arrives, and
+looks for a command at the tick. The times inside a command are therefore those
+of the arrivals (network jitter included), and `trigger` comes up to one tick
+later (33 ms at 30 Hz). `phrase` works at the tick only.
 
 Not wired, and why:
 

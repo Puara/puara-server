@@ -13,14 +13,22 @@
 // sensor, which rules out Breath. The orientation the browser fuses from the
 // phone's sensors (the deviceorientation angles) drives Pointer, its dome and
 // screen projections, and Sweep.
+//
+// Combo runs twice. `combo` reads the buttons and the stick of the phone's
+// surface, which the bridge passes to input() as they arrive, because the tick
+// is too slow for the 50 ms of a chord. `phrase` reads gestures of the other
+// descriptors at the tick, with longer times.
 
 #include <napi.h>
 #include <puara/gestures.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <string>
 #include <type_traits>
+#include <vector>
 
 namespace {
 
@@ -83,6 +91,41 @@ void pairAt(const Napi::Array& array, uint32_t index, double* out)
   }
 }
 
+// Buttons that commands can name. A surface with buttons of these names plays
+// them (the gamepad surface has them all).
+constexpr std::array<const char*, 10> kComboButtons{
+    "south", "east", "west", "north", "l1", "r1", "l2", "r2", "select", "start"};
+
+// Gestures that phrases can name.
+constexpr std::array<const char*, 11> kPhraseEvents{
+    "jabX+", "jabX-", "jabY+", "jabY-", "jabZ+", "jabZ-",
+    "sweepUp", "sweepDown", "tap", "doubletap", "tripletap"};
+constexpr std::array<const char*, 2> kPhraseStates{"touch", "still"};
+
+const char* describeError(int error)
+{
+  using puara_gestures::Combo;
+  switch(error)
+  {
+    case Combo::EmptySequence:
+      return "the sequence is empty";
+    case Combo::SyntaxError:
+      return "the sequence does not follow the notation";
+    case Combo::UnknownSymbol:
+      return "the sequence uses an unknown name";
+    case Combo::HoldOnEvent:
+      return "an input without duration cannot be held";
+    case Combo::TooLong:
+      return "the sequence is too long";
+    case Combo::DuplicateName:
+      return "another command has this name";
+    case Combo::TooManyCommands:
+      return "there are too many commands";
+    default:
+      return "unknown error";
+  }
+}
+
 double magnitude(const double* v)
 {
   return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
@@ -108,6 +151,12 @@ public:
   Fields& flag(const char* key, bool value)
   {
     object_.Set(key, Napi::Boolean::New(env_, value));
+    return *this;
+  }
+
+  Fields& text(const char* key, const char* value)
+  {
+    object_.Set(key, Napi::String::New(env_, value));
     return *this;
   }
 
@@ -157,6 +206,8 @@ public:
         env, "Bank",
         {
             InstanceMethod<&Bank::Update>("update"),
+            InstanceMethod<&Bank::Input>("input"),
+            InstanceMethod<&Bank::CommandErrors>("commandErrors"),
             InstanceMethod<&Bank::SetParams>("setParams"),
             InstanceMethod<&Bank::Anchor>("anchor"),
         });
@@ -199,12 +250,61 @@ public:
     sweep_.windowMs = 600;
     sweep_.smoothMs = 120;
     sweep_.minInterval = 800;
+    // Two sweeps are 800 ms apart at least, and a double tap is reported 200 ms
+    // after the last release, so phrases need more time than a stick.
+    phrase_.gapMs = 1500;
+    phrase_.windowMs = 3000;
+
+    for(std::size_t i = 0; i < kComboButtons.size(); i++)
+      buttonSymbols_[i] = combo_.symbol(kComboButtons[i]);
+    for(std::size_t i = 0; i < kPhraseEvents.size(); i++)
+      eventSymbols_[i] = phrase_.symbol(kPhraseEvents[i], puara_gestures::Combo::Event);
+    for(std::size_t i = 0; i < kPhraseStates.size(); i++)
+      stateSymbols_[i] = phrase_.symbol(kPhraseStates[i]);
 
     if(info.Length() > 0 && info[0].IsObject())
-      applyParams(info[0].As<Napi::Object>());
+    {
+      Napi::Object params = info[0].As<Napi::Object>();
+      applyParams(params);
+      addCommands(params, "comboCommands", combo_);
+      addCommands(params, "phraseCommands", phrase_);
+    }
   }
 
 private:
+  // Reads { name: sequence }, in the order of the file, which is the order of
+  // priority. Only the constructor calls it, so the commands of a phone are
+  // those of config/puara.yaml when it joined.
+  void addCommands(
+      const Napi::Object& params, const char* key, puara_gestures::Combo& combo)
+  {
+    Napi::Value value = params.Get(key);
+    if(!value.IsObject())
+      return;
+    Napi::Object commands = value.As<Napi::Object>();
+    Napi::Array names = commands.GetPropertyNames();
+    for(uint32_t i = 0; i < names.Length(); i++)
+    {
+      const std::string name = names.Get(i).ToString().Utf8Value();
+      // ToString: YAML reads an unquoted 66 as a number
+      const std::string sequence = commands.Get(name).ToString().Utf8Value();
+      const int position = combo.add(name.c_str(), sequence.c_str());
+      if(position < 0)
+        commandErrors_.push_back(
+            std::string(key) + "." + name + " (" + sequence + "): "
+            + describeError(position));
+    }
+  }
+
+  // The commands that Combo refused, one text per command.
+  Napi::Value CommandErrors(const Napi::CallbackInfo& info)
+  {
+    Napi::Array errors = Napi::Array::New(info.Env(), commandErrors_.size());
+    for(uint32_t i = 0; i < commandErrors_.size(); i++)
+      errors.Set(i, Napi::String::New(info.Env(), commandErrors_[i]));
+    return errors;
+  }
+
   // Every settable constant, so the dashboard can retune a descriptor live the
   // way it already retunes the JS ports. Names match the C++ members.
   void applyParams(const Napi::Object& params)
@@ -273,6 +373,19 @@ private:
     sweep_.watch = watch > 0.5    ? puara_gestures::Sweep::Up
                    : watch < -0.5 ? puara_gestures::Sweep::Down
                                   : puara_gestures::Sweep::Both;
+
+    readInto(params, "comboGapMs", combo_.gapMs);
+    readInto(params, "comboWindowMs", combo_.windowMs);
+    readInto(params, "comboChargeMs", combo_.chargeMs);
+    readInto(params, "comboSimultaneousMs", combo_.simultaneousMs);
+    readInto(params, "comboMinInterval", combo_.minInterval);
+    combo_.allowNoise = flagAt(params, "comboAllowNoise", combo_.allowNoise);
+    combo_.lenientDiagonals
+        = flagAt(params, "comboLenientDiagonals", combo_.lenientDiagonals);
+    readInto(params, "comboStickDeadzone", stick_.deadzone);
+    readInto(params, "phraseGapMs", phrase_.gapMs);
+    readInto(params, "phraseWindowMs", phrase_.windowMs);
+    readInto(params, "phraseChargeMs", phrase_.chargeMs);
   }
 
   Napi::Value SetParams(const Napi::CallbackInfo& info)
@@ -288,6 +401,67 @@ private:
   {
     multitouch_.anchor();
     return info.Env().Undefined();
+  }
+
+  // The buttons and values of the phone's surface, by name. The bridge calls it
+  // for each change, so Combo times an input when it arrives and keeps a press
+  // shorter than a tick. A button missing from the object is released, which
+  // also covers a phone that leaves its surface.
+  Napi::Value Input(const Napi::CallbackInfo& info)
+  {
+    if(info.Length() < 1 || !info[0].IsObject())
+      throw Napi::TypeError::New(info.Env(), "input(controls) expects an object");
+    Napi::Object controls = info[0].As<Napi::Object>();
+
+    // the d-pad wins over the stick while one of its arms is held
+    dpad_.update(
+        flagAt(controls, "dpad/up", false), flagAt(controls, "dpad/down", false),
+        flagAt(controls, "dpad/left", false), flagAt(controls, "dpad/right", false));
+    double position[2] = {0, 0};
+    vectorAt(controls, "stick/left", position, 2);
+    stick_.update(position[0], position[1]);
+    direction_ = dpad_.value != 5 ? dpad_.value : stick_.value;
+    combo_.direction(direction_);
+
+    for(std::size_t i = 0; i < kComboButtons.size(); i++)
+    {
+      if(flagAt(controls, kComboButtons[i], false))
+        combo_.press(buttonSymbols_[i]);
+      else
+        combo_.release(buttonSymbols_[i]);
+    }
+    return info.Env().Undefined();
+  }
+
+  // Reports the gestures of this tick to phrase_, in the order of
+  // kPhraseEvents and kPhraseStates.
+  void updatePhrase(bool touched)
+  {
+    const std::array<bool, kPhraseEvents.size()> events{
+        jab_.x.trigger && jab_.x.direction > 0,
+        jab_.x.trigger && jab_.x.direction < 0,
+        jab_.y.trigger && jab_.y.direction > 0,
+        jab_.y.trigger && jab_.y.direction < 0,
+        jab_.z.trigger && jab_.z.direction > 0,
+        jab_.z.trigger && jab_.z.direction < 0,
+        sweep_.trigger && sweep_.direction > 0,
+        sweep_.trigger && sweep_.direction < 0,
+        button_.tap > 0,
+        button_.doubleTap > 0,
+        button_.tripleTap > 0};
+    const std::array<bool, kPhraseStates.size()> states{touched, stillness_.still};
+
+    for(std::size_t i = 0; i < events.size(); i++)
+      if(events[i])
+        phrase_.event(eventSymbols_[i]);
+    for(std::size_t i = 0; i < states.size(); i++)
+    {
+      if(states[i])
+        phrase_.press(stateSymbols_[i]);
+      else
+        phrase_.release(stateSymbols_[i]);
+    }
+    phrase_.update();
   }
 
   Napi::Value Update(const Napi::CallbackInfo& info)
@@ -420,7 +594,28 @@ private:
       pairHeld_ = false;
     }
 
+    // ## sequences: the surface's inputs since the last tick, and the gestures
+    // of this one
+    combo_.update();
+    updatePhrase(touched);
+
     return describe(env, touchCount);
+  }
+
+  // `trigger` comes last, so a patch that waits for it has already received the
+  // name and the speed of the command.
+  static Fields describeCombo(Napi::Env env, const puara_gestures::Combo& combo)
+  {
+    Fields fields(env);
+    fields.num("index", combo.index)
+        .text("name", combo.name())
+        .num("speed", combo.speed)
+        .num("durationMs", static_cast<double>(combo.durationMs))
+        .num("count", combo.count)
+        .num("progress", combo.progress)
+        .num("progressIndex", combo.progressIndex)
+        .flag("trigger", combo.trigger);
+    return fields;
   }
 
   // One object per tick. Keys are the OSC leaf names the bridge emits, so the
@@ -558,7 +753,10 @@ private:
                          .num("direction", sweep_.direction)
                          .num("intensity", sweep_.intensity)
                          .num("count", sweep_.count)
-                         .num("smoothed", sweep_.smoothed));
+                         .num("smoothed", sweep_.smoothed))
+        .group("numpad", Fields(env).num("direction", direction_))
+        .group("combo", describeCombo(env, combo_))
+        .group("phrase", describeCombo(env, phrase_));
 
     return out.object();
   }
@@ -583,6 +781,16 @@ private:
   puara_gestures::PointerSphere dome_;
   puara_gestures::PointerPlane screen_;
   puara_gestures::Sweep sweep_;
+  puara_gestures::utils::Numpad dpad_;
+  puara_gestures::utils::Numpad stick_;
+  puara_gestures::Combo combo_;
+  puara_gestures::Combo phrase_;
+
+  std::array<int, kComboButtons.size()> buttonSymbols_{};
+  std::array<int, kPhraseEvents.size()> eventSymbols_{};
+  std::array<int, kPhraseStates.size()> stateSymbols_{};
+  std::vector<std::string> commandErrors_;
+  int direction_ = 5;
 
   std::chrono::steady_clock::time_point lastUpdate_{};
   bool timed_ = false;

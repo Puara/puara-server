@@ -234,6 +234,7 @@ async function bootstrap() {
 
     const entry = state.surface ? catalogEntry(state.surface) : null;
     const enabled = entry !== null && globalState.get('streamSurface');
+    const changedInput = 'surface' in updates || 'surfaceButtons' in updates || updates.surfaceValues != null;
 
     if ('surfaceButtons' in updates) {
       const changed = state.buttons ^ updates.surfaceButtons;
@@ -259,6 +260,13 @@ async function bootstrap() {
           }
         }
       }
+    }
+
+    // Combo times each press when it arrives here. The tick is too slow for it:
+    // two buttons 50 ms apart are at most two ticks apart, and a quick tap can
+    // start and end inside one.
+    if (changedInput && Bank !== null) {
+      bankFor(id).input(heldControls(id));
     }
   }
 
@@ -459,6 +467,10 @@ async function bootstrap() {
     console.log('  the audience system runs as usual; no /puara/gestures output');
   } else {
     console.log(`> puara-gestures addon loaded — C++ descriptors on ${NATIVE_ROOT}/<id>/...`);
+    // a command Combo refuses would otherwise just never fire
+    for (const problem of new Bank(globalState.get('nativeParams')).commandErrors()) {
+      console.warn(`> puara-gestures command ignored: ${problem}`);
+    }
   }
 
   function bankFor(id) {
@@ -470,20 +482,24 @@ async function bootstrap() {
     return bank;
   }
 
-  // The held buttons of a phone's plugin surface, by name. The addon reads
-  // `centre` and `align` (the constellation surface has both) to calibrate its
-  // Pointer. `held` tracks them whatever the surface stream toggle says, but
-  // the phone only sends them while that stream is on.
-  function heldButtons(id) {
+  // The held buttons and the values of a phone's plugin surface, by name. The
+  // addon reads `centre` and `align` (the constellation surface has both) to
+  // calibrate its Pointer, and the buttons, the d-pad and the left stick of the
+  // gamepad surface for its Combo. `held` tracks them whatever the surface
+  // stream toggle says, but the phone only sends them while that stream is on.
+  function heldControls(id) {
     const state = held.get(id);
     const entry = state && state.surface ? catalogEntry(state.surface) : null;
-    const buttons = {};
+    const controls = {};
     if (entry !== null) {
       buttonOutputs(entry).forEach(({ name }, bit) => {
-        buttons[name] = (state.buttons >> bit) & 1;
+        controls[name] = (state.buttons >> bit) & 1;
       });
+      for (const output of valueOutputs(entry)) {
+        controls[output.name] = valueOf(output, state.values);
+      }
     }
-    return buttons;
+    return controls;
   }
 
   function runNativeGestures() {
@@ -498,7 +514,7 @@ async function bootstrap() {
         gyro: player.get('gyro'),
         orientation: player.get('orientation'),
         touches: player.get('touches'),
-        controls: heldButtons(id),
+        controls: heldControls(id),
       });
 
       nativeSnapshot[id] = outputs;
@@ -519,7 +535,7 @@ async function bootstrap() {
         }
         lastNative.set(cacheKey, serialized);
 
-        const cast = type === 'integer' ? i : f;
+        const cast = { integer: i, float: f, string: value => value }[type];
         enqueueDevice(nativeAddress(id, address), ...values.map(cast));
       }
     });
