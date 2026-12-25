@@ -1,28 +1,24 @@
-# gesture-tester — puara-server as a test bench for puara-gestures
+# puara-server as a test bench for puara-gestures
 
-puara-server doubles as a live test platform for
-[puara-gestures](https://github.com/Puara/puara-gestures). This started on a
-separate `gesture-tester` branch; it is now part of `main`, as an **optional**
-native addon: the install scripts build it when a puara-gestures checkout and a
-C++ compiler are available, and without it the audience system runs exactly as
-before (the bridge says so at startup).
+puara-server also runs the descriptors of
+[puara-gestures](https://github.com/Puara/puara-gestures), the C++ library, on
+the data of real phones. An optional Node addon does it. The install scripts
+build the addon when they find a puara-gestures checkout and a C++ compiler.
+Without it the audience system works as usual, and the bridge says so at startup.
 
-The library code under test is whatever your puara-gestures checkout holds. Each
-branch of puara-server names the puara-gestures version its addon is built for
-in `native/puara-gestures.ref`, which the install scripts and CI read. On `main`
-it is a release tag (`v1.2.0`). The `gesture-tester` branch names `development`,
-where new descriptors and utils land before a release, and stays as the
-permanent test bench for them. It is never merged into `main`. Gestures that
-prove good on it are added to `main`, which then moves its tag to the release
-that contains them. To test PRs that are still open, build a branch from them on
-top of `development` with
-[`scripts/combine-gestures-prs.sh`](./COMBINE-GESTURES-PRS.md).
+Each branch of puara-server names the version of puara-gestures its addon is
+built for in `native/puara-gestures.ref`, which the install scripts and CI read:
+
+- `main` names a release tag.
+- `gesture-tester` names `development`, where new descriptors land before a
+  release. This branch is the permanent test bench for them and is never merged
+  into `main`. Gestures that prove good on it are added to `main`, which then
+  moves to the release that contains them.
 
 ## What it does
 
-Phones stream raw sensor and touch data, as they already do. The bridge feeds
-that data into the **real C++ descriptors** through a Node addon and emits the
-results under a namespace of its own:
+Phones stream raw sensor and touch data. The bridge feeds that data to the C++
+descriptors and sends the results under a namespace of their own:
 
 ```
 [phones] --wss--> [server] --state--> [puara-bridge] --+-- /puara/audience/...  (JS ports, computed on the phone)
@@ -30,42 +26,31 @@ results under a namespace of its own:
                                                        +-- /puara/gestures/...  (C++ library, computed in the bridge)
 ```
 
-Both run at once, from the same input. `src/shared/gestures.js` — the JS ports —
-is untouched, and the phones keep computing and sending them. So a single
-`oscdump` shows the same gesture computed two ways, which is the point: the
-comparison is the test.
+The JS ports of `src/shared/gestures.js` still run on the phones, from the same
+input. An `oscdump` therefore shows the same gesture computed by the two
+implementations, which can be compared:
 
 ```
 /puara/audience/0/shake  fff  0.117 0.000 0.000     <- JS port, on the phone
 /puara/gestures/0/shake  fff  0.121 0.000 0.000     <- C++ library, in the bridge
 ```
 
-## Why the descriptors run in the bridge, not on the phone
-
-On `main` they deliberately run on the phone: the network then carries gestures
-instead of the motion behind them, which is what makes an audience of hundreds
-affordable. That argument does not apply here.
-
-Running the real library on a phone would mean compiling it to WebAssembly
-(emscripten, a ~1 GB toolchain that is not on this machine). Running it in the
-bridge needs only a C++ compiler, which is. And a test bench is a small-N
-setting — `config/puara.yaml` already calls 100 Hz an "R&D/small-N default (≤ 5
-devices)" — so the extra uplink traffic from raw streams is not a constraint.
-
-The cost is honest and worth stating: **this is not the phone's arithmetic.** It
-tests the library, not the library-on-a-phone. Timing comes from the bridge's
-tick and the C++ monotonic clock, not from the browser's sensor callbacks, so a
-descriptor whose behaviour depends on sample rate will behave differently here
-than it would on a device. Compare shapes and values, not latency.
+The JS ports run on the phones so that the network carries gestures and the
+system can serve an audience of hundreds. The C++ descriptors run in the bridge,
+which needs a compiler and no WebAssembly toolchain, and which suits a test with
+a few phones. Their timing comes from the tick of the bridge and the clock of
+the computer. A descriptor that depends on the sample rate behaves differently
+here than on a device, so compare the shapes and the values of the outputs, and
+leave their latency out.
 
 ## Install and run
 
 ```sh
 git clone --recursive --branch "$(cat native/puara-gestures.ref)" https://github.com/Puara/puara-gestures ../puara-gestures
 
-./scripts/install.sh     # builds the addon as one of its steps
-./scripts/start.sh       # server + bridge, as usual
-./scripts/start.sh --dump  # ...and an oscdump on the first OSC port
+./scripts/install.sh       # builds the addon as one of its steps
+./scripts/start.sh         # server and bridge, as usual
+./scripts/start.sh --dump  # the same, with an oscdump on the first OSC port
 ```
 
 On Windows the same steps are `scripts\install.cmd` and `scripts\start.cmd`.
@@ -73,15 +58,6 @@ On Windows the same steps are `scripts\install.cmd` and `scripts\start.cmd`.
 `install.sh` looks for puara-gestures **beside this repo**. Point it elsewhere
 with `PUARA_GESTURES_PATH=/path/to/clone ./scripts/install.sh` (Windows:
 `set PUARA_GESTURES_PATH=C:\path\to\clone` before `scripts\install.cmd`).
-
-To test open library PRs on top of `development`, assemble a branch from the PRs
-you care about. The script also clones the checkout (on `development`) if it is
-missing, so it can replace the `git clone` above:
-
-```sh
-./scripts/combine-gestures-prs.sh --all --build
-./scripts/combine-gestures-prs.sh 136 137 --build   # or only these PR numbers
-```
 
 A checkout older than the version in `native/puara-gestures.ref` fails the addon
 build on the first descriptor it lacks. Switch it to that version with these
@@ -93,114 +69,96 @@ git -C ../puara-gestures checkout --detach FETCH_HEAD
 git -C ../puara-gestures submodule update --init --recursive
 ```
 
-See [COMBINE-GESTURES-PRS.md](./COMBINE-GESTURES-PRS.md).
-
-The addon is optional. Without it — no checkout, no compiler, missing submodule —
-every step above still works, the audience system behaves exactly as on `main`,
-and the bridge says why at startup:
+Without a checkout, a compiler, or the submodules, the bridge gives the reason
+at startup:
 
 ```
 > puara-gestures addon unavailable: addon not built — run ./scripts/install.sh
   the audience system runs as usual; no /puara/gestures output
 ```
 
-To rebuild after changing the library (a new branch, an edited header):
+After a change in the library (another branch, an edited header), rebuild the
+addon, which compiles the headers of your checkout:
 
 ```sh
 npm run build:native
 ```
 
-Nothing else needs rebuilding — the addon compiles the headers directly from your
-working copy, so `git switch` in puara-gestures plus `npm run build:native` is
-the whole loop.
-
 ## Reading the output
 
-Two places, same numbers:
+The same numbers appear in two places:
 
-- **the dashboard** — a *puara-gestures (C++)* panel lists every descriptor per
-  connected phone, addressed exactly as the bridge emits it, so a value you see
-  can be grepped straight out of `oscdump`;
-- **OSC** — `/puara/gestures/<id>/<descriptor>[/<field>]`.
+- **On the dashboard**, the *puara-gestures (C++)* panel lists every descriptor
+  of each connected phone, with the addresses the bridge uses.
+- **Over OSC**, the addresses are `/puara/gestures/<id>/<descriptor>[/<field>]`.
 
-Addresses are derived from what the addon reports, not from a table: a descriptor
-added to the C++ side appears in both places as soon as the addon returns it.
-Nested outputs become path segments (`impact/intensity`), arrays become
-multi-argument messages (`shake fff`), booleans become `i`.
+The addresses follow from what the addon reports. Nested outputs become path
+segments (`impact/intensity`), arrays become messages with several arguments
+(`shake fff`), and booleans become integers.
 
-Levels are sent **on change**, so an idle phone does not restate ~53 addresses at
-every tick. Momentary flags — `strike`, `onset`, `offset`, `landed`, `tap`,
-`doubleTap`, `tripleTap` — are sent as a bang when they fire, because they are
-true for exactly one `update()` and a 30 Hz tick can contain both the true and
-its own false.
+Levels are sent when they change, so an idle phone does not repeat every address
+at each tick. Momentary flags (`strike`, `onset`, `offset`, `landed`, `tap`,
+`doubleTap`, and `tripleTap`) are true for one `update()` only, so they are sent
+as a 1 when they fire.
 
-The 19 constants in *puara-gestures constants (C++)* apply live, per phone, with
-no rebuild — the C++ objects take them through `setParams()`. They are seeded
-from the `nativeGestures` block of `config/puara.yaml` and are **separate** from
-the `gestures` block, which tunes the JS ports. Two implementations, two sets of
-constants, on purpose.
+The constants of the *puara-gestures constants (C++)* panel apply live, per
+phone. Their first values come from the `nativeGestures` block of
+`config/puara.yaml`. The `gestures` block of the same file tunes the JS ports.
 
-## What is wired, and what is not
+## What is wired
 
-Chosen by what a phone browser can actually measure.
+A descriptor is wired when a phone browser can measure what it needs:
 
-| descriptor | fed from | notes |
+| Descriptor | Input | Notes |
 |---|---|---|
-| `Shake3D`, `Jab3D` | gravity-free acceleration | the same signals the JS ports compute |
-| `Envelope`, `Impact`, `Stillness`, `Segmenter`, `Derivative` | magnitude of gravity-free acceleration | one activity signal, five readings of it |
-| `Freefall` | **total** acceleration magnitude | weightless is ~0, so gravity must stay in |
-| `Spin3D` | gyroscope, per axis | `revolutions` and `turns` accumulate |
-| `Tilt_Roll` | acceleration | the accel-only pair; `Tilt`/`Roll` proper need a magnetometer |
-| `MultiTouch` | first two pointers | re-references on each new two-finger gesture |
-| `Ribbon` | primary pointer x | the touch surface read as a 1D strip |
-| `Button`, `Rhythm` | touch as a key | `Rhythm` counts `Button`'s taps, so tapping gives tempo |
-| `BrushRubDetector` | primary pointer, per axis | two instances, x and y |
+| `Shake3D`, `Jab3D` | acceleration without gravity | the same signals as the JS ports |
+| `Envelope`, `Impact`, `Stillness`, `Segmenter`, `Derivative` | magnitude of the acceleration without gravity | |
+| `Freefall` | magnitude of the total acceleration | a weightless phone reads about 0 |
+| `Spin3D` | gyroscope | in the order of the phone's `gyro` stream (about z, x, and y) |
+| `Tilt_Roll` | total acceleration | sent as `orientation` |
+| `MultiTouch` | first two fingers | takes a new reference with each new pair |
+| `Ribbon` | first finger, x | the touch surface read as a strip |
+| `Button`, `Rhythm` | touch | each touch is an onset, so tapping gives the tempo |
+| `BrushRubDetector` | first finger, x and y | two detectors |
 
-Not wired, and why:
+The others are not wired:
 
-- **`Heading`, `Tilt`, `Roll`** — need magnetometer data. Browsers do not expose
-  a magnetometer through `devicemotion`/`deviceorientation`.
-- **`Breath`** — needs a pressure sensor.
-- **`TouchArrayGestureDetector`** — expects a capacitive strip's discrete
-  channels, not a screen's coordinate pairs. Mapping one onto the other is a
-  design decision, not a wiring detail; left out until it is made deliberately.
+- **`Heading`, `Tilt`, and `Roll`** need the raw reading of the magnetometer.
+  Phones have one, but browsers do not give its reading to web pages.
+- **`Breath`** needs a pressure sensor.
+- **`TouchArrayGestureDetector`** reads the separate channels of a capacitive
+  strip. How a screen should stand for such a strip is still to be decided.
 
-Gravity is estimated in the addon (a low-pass on
-`accelerationIncludingGravity`, the same coefficient `src/clients/player.js`
-uses) rather than on the phone, so the addon receives exactly what the browser
-reported.
+The addon estimates gravity with a low-pass filter on
+`accelerationIncludingGravity`, with the coefficient that `src/clients/player.js`
+uses.
 
-## Notes for the library
+## Add a descriptor
 
-Found while wiring this up, in `combined-descriptors`. None of them block this
-branch:
-
-- **`descriptors/button.h:112`** — `value = value;` is a self-assignment. Judging
-  by the surrounding code it was meant to store the reading, and as written the
-  statement does nothing.
-- **`descriptors/button.h`** — `count` is `unsigned int` (line 92) but is
-  assigned `-1` when a hold ends, which wraps to `4294967295` rather than acting
-  as the "reset to zero on the next increment" the arithmetic seems to expect.
-  `-Wsign-compare` flags the comparison this feeds.
-- **`descriptors/multitouch.h`** — `setAnchor()` is private while `anchor()` is
-  public; calling `anchor()` *before* the first `update()` of a pair pins the
-  reference to a zero distance, so `scale` stays `1.0` for the whole gesture. The
-  working order is `reset()` then `update()`, which takes the reference itself.
-  Worth a note in the class docs — the public method looks like the way to start
-  a gesture.
-- The quaternion filters emit a number of `-Wunused-variable` warnings
-  (`madgwickQuaternion.h`, `mahonyQuaternion.h`).
+1. In `native/src/puara_addon.cpp`, add the descriptor to the members of `Bank`,
+   and update it in `updateMovement()`, `updateOrientation()`, or
+   `updateTouch()`. If it needs data that `Frame` does not have, read it in
+   `readFrame()`, and pass it from `runNativeGestures()` in
+   `src/clients/puara-bridge.js`.
+2. Report its outputs in `describe()`. The names there become the OSC addresses
+   and the lines of the dashboard. Report a flag that lasts one update with
+   `flag()`, and add its name to `MOMENTARY` in `src/shared/native-gestures.js`.
+3. For each constant to tune live, add a line to `applyParams()`, an entry with
+   its default to `NATIVE_PARAMS` in `src/shared/native-gestures.js`, and a line
+   to the `nativeGestures` block of `config/puara.yaml`.
+4. Run `npm run build:native` and `npm run build`, and add the descriptor to the
+   table above.
 
 ## Files
 
-| path | role |
+| Path | Role |
 |---|---|
-| `scripts/combine-gestures-prs.sh` | builds a library branch from chosen PRs ([docs](./COMBINE-GESTURES-PRS.md)) |
-| `native/binding.gyp` | addon build, C++20, includes from the puara-gestures checkout |
-| `native/gestures-path.cjs` | resolves that checkout; CommonJS because gyp shells out to `node -p` |
-| `native/src/puara_addon.cpp` | one `Bank` per phone: raw frame in, every descriptor out |
-| `src/shared/native-gestures.js` | address derivation and the constants spec; browser-safe |
-| `src/shared/native-addon.js` | loads the compiled addon; node-only |
-| `src/clients/puara-bridge.js` | a bank per player, fed at the tick, emitted and published |
-| `src/clients/controller.js` | the readout and the constants panel |
-| `config/puara.yaml` | `nativeGestures:` seeds the constants |
+| `native/puara-gestures.ref` | version of puara-gestures the addon is built for |
+| `native/binding.gyp` | build of the addon (C++20) |
+| `native/gestures-path.cjs` | finds the puara-gestures checkout (CommonJS, because gyp calls `node -p`) |
+| `native/src/puara_addon.cpp` | one `Bank` per phone, which takes a frame and returns every output |
+| `src/shared/native-gestures.js` | addresses and constants, also used by the dashboard |
+| `src/shared/native-addon.js` | loads the addon (Node only) |
+| `src/clients/puara-bridge.js` | feeds the banks at each tick and sends their outputs |
+| `src/clients/controller.js` | the two panels of the dashboard |
+| `config/puara.yaml` | the `nativeGestures` block, first values of the constants |
