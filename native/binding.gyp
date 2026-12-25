@@ -3,8 +3,7 @@
     {
       "target_name": "puara_gestures",
       "sources": [
-        "src/puara_addon.cpp",
-        "<!(node -p \"require('./gestures-path.cjs').imuSourceRelative\")"
+        "src/puara_addon.cpp"
       ],
       "include_dirs": [
         "<!@(node -p \"require('node-addon-api').include\")",
