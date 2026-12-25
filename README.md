@@ -156,9 +156,8 @@ Per-OS notes:
   development with C++* and Python 3 (the Node.js installer's *Tools for Native
   Modules* option installs both). Windows Firewall asks about Node.js on first
   start: allow it on **Private** networks, and set the venue network's profile
-  to Private. `combine-gestures-prs.sh` runs in Git Bash. `-Dump` needs
-  `oscdump` (liblo) on the PATH, which Windows rarely has — use ossia score or
-  the dashboard instead.
+  to Private. `-Dump` needs `oscdump` (liblo) on the PATH, which Windows rarely
+  has. Use ossia score or the dashboard there.
 - On all three the addon is optional: without it the server and bridge run,
   minus `/puara/gestures`.
 

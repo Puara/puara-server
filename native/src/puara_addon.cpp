@@ -4,20 +4,19 @@
 // One `Bank` per connected phone. The bridge hands it a frame of raw sensor and
 // touch data at its tick and gets back every descriptor's outputs, which it then
 // emits over OSC and publishes for the dashboard. The descriptors time
-// themselves from the C++ monotonic clock, so a Bank must be fed in real time —
-// this is a live test bench, not an offline batch runner.
+// themselves from the C++ monotonic clock, so a Bank must be fed in real time.
 //
-// What is wired and what is not is decided by what a phone browser can actually
-// measure. Phones have a magnetometer, but browsers do not give web pages its
-// raw vector, which rules out Heading, Tilt and Roll. Phones have no pressure
-// sensor, which rules out Breath. The orientation the browser fuses from the
-// phone's sensors (the deviceorientation angles) drives Pointer, its dome and
-// screen projections, and Sweep.
+// A phone browser gives no raw magnetometer reading, which rules out Heading,
+// and phones have no pressure sensor, which rules out Breath. The orientation
+// that the browser fuses from the phone's sensors (the deviceorientation angles)
+// drives Pointer, its dome and screen projections, and Sweep.
 //
 // Combo runs twice. `combo` reads the buttons and the stick of the phone's
 // surface, which the bridge passes to input() as they arrive, because the tick
 // is too slow for the 50 ms of a chord. `phrase` reads gestures of the other
 // descriptors at the tick, with longer times.
+//
+// "Add a descriptor" in docs/GESTURE-TESTER.md lists the places to edit.
 
 #include <napi.h>
 #include <puara/gestures.h>
@@ -26,6 +25,9 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -62,45 +64,78 @@ bool flagAt(const Napi::Object& object, const char* key, bool fallback)
   return numberAt(object, key, fallback ? 1.0 : 0.0) != 0.0;
 }
 
-// Reads a [x, y, z] array into out[length], leaving it untouched if absent.
-void vectorAt(const Napi::Object& object, const char* key, double* out, int length)
+// The numbers of a JS array, 0 for each one that is missing.
+template <std::size_t N>
+std::array<double, N> numbersIn(const Napi::Value& value)
 {
-  Napi::Value value = object.Get(key);
+  std::array<double, N> numbers{};
   if(!value.IsArray())
-    return;
-  Napi::Array array = value.As<Napi::Array>();
-  for(int i = 0; i < length && i < static_cast<int>(array.Length()); i++)
+    return numbers;
+  const Napi::Array array = value.As<Napi::Array>();
+  for(uint32_t i = 0; i < N && i < array.Length(); i++)
   {
-    Napi::Value entry = array.Get(i);
+    const Napi::Value entry = array.Get(i);
     if(entry.IsNumber())
-      out[i] = entry.As<Napi::Number>().DoubleValue();
+      numbers[i] = entry.As<Napi::Number>().DoubleValue();
   }
+  return numbers;
 }
 
-void pairAt(const Napi::Array& array, uint32_t index, double* out)
+puara_gestures::Coord2D pairIn(const Napi::Value& value)
 {
-  Napi::Value entry = array.Get(index);
-  if(!entry.IsArray())
-    return;
-  Napi::Array pair = entry.As<Napi::Array>();
-  for(uint32_t i = 0; i < 2 && i < pair.Length(); i++)
+  const auto [x, y] = numbersIn<2>(value);
+  return {x, y};
+}
+
+puara_gestures::Coord3D vectorIn(const Napi::Value& value)
+{
+  const auto [x, y, z] = numbersIn<3>(value);
+  return {x, y, z};
+}
+
+double magnitude(const puara_gestures::Coord3D& v)
+{
+  return std::hypot(v.x, v.y, v.z);
+}
+
+// What a phone sent since the last tick.
+struct Frame
+{
+  puara_gestures::Coord3D accel; // m/s^2, gravity included
+  puara_gestures::Coord3D gyro;  // deg/s, in the phone's order: about z, x and y
+  puara_gestures::Coord3D orientation; // degrees: alpha, beta and gamma
+  int touchCount = 0;
+  puara_gestures::Coord2D primary;   // first finger
+  puara_gestures::Coord2D secondary; // second finger
+
+  bool touched() const { return touchCount > 0; }
+
+  // deg/s about the axes x, y and z that the accelerometer uses
+  puara_gestures::Coord3D rotationRate() const { return {gyro.y, gyro.z, gyro.x}; }
+};
+
+Frame readFrame(const Napi::Object& object)
+{
+  Frame frame;
+  frame.accel = vectorIn(object.Get("accel"));
+  frame.gyro = vectorIn(object.Get("gyro"));
+  frame.orientation = vectorIn(object.Get("orientation"));
+
+  const Napi::Value touches = object.Get("touches");
+  if(touches.IsArray())
   {
-    Napi::Value value = pair.Get(i);
-    if(value.IsNumber())
-      out[i] = value.As<Napi::Number>().DoubleValue();
+    const Napi::Array fingers = touches.As<Napi::Array>();
+    frame.touchCount = static_cast<int>(fingers.Length());
+    frame.primary = pairIn(fingers.Get(0u));
+    frame.secondary = pairIn(fingers.Get(1u));
   }
+  return frame;
 }
 
 // Buttons that commands can name. A surface with buttons of these names plays
 // them (the gamepad surface has them all).
 constexpr std::array<const char*, 10> kComboButtons{
     "south", "east", "west", "north", "l1", "r1", "l2", "r2", "select", "start"};
-
-// Gestures that phrases can name.
-constexpr std::array<const char*, 11> kPhraseEvents{
-    "jabX+", "jabX-", "jabY+", "jabY-", "jabZ+", "jabZ-",
-    "sweepUp", "sweepDown", "tap", "doubletap", "tripletap"};
-constexpr std::array<const char*, 2> kPhraseStates{"touch", "still"};
 
 const char* describeError(int error)
 {
@@ -126,13 +161,8 @@ const char* describeError(int error)
   }
 }
 
-double magnitude(const double* v)
-{
-  return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-}
-
 // A JS object under construction. Chainable so a descriptor's outputs read as
-// its list of names and values, not as a wall of Napi::…::New.
+// its list of names and values.
 class Fields
 {
 public:
@@ -216,51 +246,18 @@ public:
   explicit Bank(const Napi::CallbackInfo& info)
       : Napi::ObjectWrap<Bank>(info)
   {
-    // Defaults tuned for a phone reporting m/s^2 and deg/s, rather than the
-    // library's own, which assume an ESP32 instrument's ranges. Mirrored by
-    // NATIVE_PARAMS in src/shared/native-gestures.js.
-    impact_.threshold = 18.0;
-    impact_.releaseThreshold = 12.0;
-    impact_.minInterval = 120;
-    envelope_.attack = 0.5;
-    envelope_.release = 0.05;
-    stillness_.threshold = 0.4;
-    stillness_.settleTime = 700;
-    segmenter_.onThreshold = 1.2;
-    segmenter_.offThreshold = 0.6;
+    // The constants without a control on the dashboard. The bridge passes all
+    // the others, with their defaults (NATIVE_PARAMS in
+    // src/shared/native-gestures.js).
     segmenter_.minActiveSamples = 3;
     segmenter_.minSilentSamples = 5;
-    freefall_.threshold = 3.0;
-    spin_.x.deadzone = 5.0;
-    spin_.y.deadzone = 5.0;
-    spin_.z.deadzone = 5.0;
-    rhythm_.threshold = 1;
-    ribbon_.tapMaxTime = 250.0;
-    // A phone held in the hand, on an 18 m dome seen from its centre, and a
-    // 1.6 m by 0.9 m screen 2 m in front of the hand.
-    pointer_.smoothing = 0.05;
-    dome_.radius = 9.0;
-    dome_.fov = 180.0;
-    screen_.center = {0.0, 2.0, 0.0};
-    screen_.width = 1.6;
-    screen_.height = 0.9;
-    // Sweep reads the pointing elevation in degrees: a raise or a drop of the
-    // arm by 54 degrees within 0.6 s.
-    sweep_.threshold = 54.0;
-    sweep_.windowMs = 600;
-    sweep_.smoothMs = 120;
-    sweep_.minInterval = 800;
-    // Two sweeps are 800 ms apart at least, and a double tap is reported 200 ms
-    // after the last release, so phrases need more time than a stick.
-    phrase_.gapMs = 1500;
-    phrase_.windowMs = 3000;
 
     for(std::size_t i = 0; i < kComboButtons.size(); i++)
       buttonSymbols_[i] = combo_.symbol(kComboButtons[i]);
-    for(std::size_t i = 0; i < kPhraseEvents.size(); i++)
-      eventSymbols_[i] = phrase_.symbol(kPhraseEvents[i], puara_gestures::Combo::Event);
-    for(std::size_t i = 0; i < kPhraseStates.size(); i++)
-      stateSymbols_[i] = phrase_.symbol(kPhraseStates[i]);
+    for(const PhraseInput& event : phraseEvents())
+      phrase_.symbol(event.name, puara_gestures::Combo::Event);
+    for(const PhraseInput& state : phraseStates())
+      phrase_.symbol(state.name, puara_gestures::Combo::State);
 
     if(info.Length() > 0 && info[0].IsObject())
     {
@@ -411,15 +408,38 @@ private:
   {
     if(info.Length() < 1 || !info[0].IsObject())
       throw Napi::TypeError::New(info.Env(), "input(controls) expects an object");
-    Napi::Object controls = info[0].As<Napi::Object>();
+    const Napi::Object controls = info[0].As<Napi::Object>();
+    calibratePointer(controls);
+    playCombo(controls);
+    return info.Env().Undefined();
+  }
 
-    // the d-pad wins over the stick while one of its arms is held
+  // Browsers start alpha at an arbitrary heading, so Pointer needs a
+  // calibration. A press of `centre` gives the current direction azimuth 0.
+  // Holding `align` freezes the output, and its release maps the phone's aim
+  // onto the frozen cursor.
+  void calibratePointer(const Napi::Object& controls)
+  {
+    const bool centre = flagAt(controls, "centre", false);
+    if(centre && !centreHeld_)
+      pointer_.center(0.0);
+    centreHeld_ = centre;
+
+    const bool align = flagAt(controls, "align", false);
+    if(align && !pointer_.aligning)
+      pointer_.beginAlign();
+    else if(!align)
+      pointer_.endAlign();
+  }
+
+  void playCombo(const Napi::Object& controls)
+  {
+    // The d-pad wins over the stick while one of its arms is held.
     dpad_.update(
         flagAt(controls, "dpad/up", false), flagAt(controls, "dpad/down", false),
         flagAt(controls, "dpad/left", false), flagAt(controls, "dpad/right", false));
-    double position[2] = {0, 0};
-    vectorAt(controls, "stick/left", position, 2);
-    stick_.update(position[0], position[1]);
+    const puara_gestures::Coord2D position = pairIn(controls.Get("stick/left"));
+    stick_.update(position.x, position.y);
     direction_ = dpad_.value != 5 ? dpad_.value : stick_.value;
     combo_.direction(direction_);
 
@@ -430,38 +450,6 @@ private:
       else
         combo_.release(buttonSymbols_[i]);
     }
-    return info.Env().Undefined();
-  }
-
-  // Reports the gestures of this tick to phrase_, in the order of
-  // kPhraseEvents and kPhraseStates.
-  void updatePhrase(bool touched)
-  {
-    const std::array<bool, kPhraseEvents.size()> events{
-        jab_.x.trigger && jab_.x.direction > 0,
-        jab_.x.trigger && jab_.x.direction < 0,
-        jab_.y.trigger && jab_.y.direction > 0,
-        jab_.y.trigger && jab_.y.direction < 0,
-        jab_.z.trigger && jab_.z.direction > 0,
-        jab_.z.trigger && jab_.z.direction < 0,
-        sweep_.trigger && sweep_.direction > 0,
-        sweep_.trigger && sweep_.direction < 0,
-        button_.tap > 0,
-        button_.doubleTap > 0,
-        button_.tripleTap > 0};
-    const std::array<bool, kPhraseStates.size()> states{touched, stillness_.still};
-
-    for(std::size_t i = 0; i < events.size(); i++)
-      if(events[i])
-        phrase_.event(eventSymbols_[i]);
-    for(std::size_t i = 0; i < states.size(); i++)
-    {
-      if(states[i])
-        phrase_.press(stateSymbols_[i]);
-      else
-        phrase_.release(stateSymbols_[i]);
-    }
-    phrase_.update();
   }
 
   Napi::Value Update(const Napi::CallbackInfo& info)
@@ -470,136 +458,152 @@ private:
     if(info.Length() < 1 || !info[0].IsObject())
       throw Napi::TypeError::New(env, "update(frame) expects an object");
 
-    Napi::Object frame = info[0].As<Napi::Object>();
+    const Frame frame = readFrame(info[0].As<Napi::Object>());
+    const double seconds = secondsSinceLastUpdate();
+    updateMovement(frame);
+    updateOrientation(frame, seconds);
+    updatePointing(frame, seconds);
+    updateTouch(frame);
+    // The inputs of the surface since the last tick, then the gestures of this one.
+    combo_.update();
+    updatePhrase();
+    return describe(env, frame);
+  }
 
-    double accel[3] = {0, 0, 0};
-    double gyro[3] = {0, 0, 0};
-    double orientation[3] = {0, 0, 0};
-    vectorAt(frame, "accel", accel, 3);
-    vectorAt(frame, "gyro", gyro, 3);
-    vectorAt(frame, "orientation", orientation, 3);
-
-    // seconds since the previous frame, for the pointer smoothing
+  // 0 on the first update.
+  double secondsSinceLastUpdate()
+  {
     const auto now = std::chrono::steady_clock::now();
-    const double dt
-        = timed_ ? std::chrono::duration<double>(now - lastUpdate_).count() : 0.0;
+    const std::chrono::duration<double> elapsed = now - lastUpdate_.value_or(now);
     lastUpdate_ = now;
-    timed_ = true;
+    return elapsed.count();
+  }
 
-    // gravity estimate, and the gravity-free acceleration the movement
-    // descriptors actually want
-    double linear[3] = {0, 0, 0};
-    for(int i = 0; i < 3; i++)
-    {
-      if(!gravitySeeded_)
-        gravity_[i] = accel[i];
-      else
-        gravity_[i] += (accel[i] - gravity_[i]) * kGravityAlpha;
-      linear[i] = accel[i] - gravity_[i];
-    }
+  // Gravity-free acceleration, from a running estimate of gravity.
+  puara_gestures::Coord3D withoutGravity(const puara_gestures::Coord3D& accel)
+  {
+    if(!gravitySeeded_)
+      gravity_ = accel;
     gravitySeeded_ = true;
+    gravity_.x += (accel.x - gravity_.x) * kGravityAlpha;
+    gravity_.y += (accel.y - gravity_.y) * kGravityAlpha;
+    gravity_.z += (accel.z - gravity_.z) * kGravityAlpha;
+    return {accel.x - gravity_.x, accel.y - gravity_.y, accel.z - gravity_.z};
+  }
 
-    const puara_gestures::Coord3D movement{linear[0], linear[1], linear[2]};
-    const double activity = magnitude(linear);
-
-    // ## movement, from gravity-free acceleration
+  void updateMovement(const Frame& frame)
+  {
+    const puara_gestures::Coord3D movement = withoutGravity(frame.accel);
     shake_.update(movement);
     jab_.update(movement);
+
+    const double activity = magnitude(movement);
     envelope_.update(activity);
     impact_.update(activity);
     stillness_.update(activity);
     segmenter_.update(activity);
     derivative_.update(activity);
 
-    // ## free-fall needs the total, including gravity: weightless is ~0
-    freefall_.update(magnitude(accel));
+    // Free fall needs the total: a weightless phone reads about 0.
+    freefall_.update(magnitude(frame.accel));
+  }
 
-    // ## rotation, straight from the gyroscope
-    spin_.update(puara_gestures::Coord3D{gyro[0], gyro[1], gyro[2]});
+  void updateOrientation(const Frame& frame, double seconds)
+  {
+    spin_.update(frame.gyro);
+    tiltRoll_.update(frame.accel);
+    tiltAngle_ = tilt_.tilt(frame.accel, frame.rotationRate(), seconds);
+    rollAngle_ = roll_.roll(frame.accel, frame.rotationRate(), seconds);
+  }
 
-    // ## orientation from acceleration alone (no raw magnetometer in a browser)
-    tiltRoll_.update(puara_gestures::Coord3D{accel[0], accel[1], accel[2]});
-
-    // ## pointing, from the deviceorientation angles [alpha, beta, gamma]
-    // Alpha starts at an arbitrary heading, so the calibration matters. Buttons
-    // named `centre` and `align` on the phone's surface (the constellation
-    // surface has both) drive it. A press of `centre` gives the current
-    // direction azimuth 0. Holding `align` freezes the output, and its release
-    // maps the phone's aim onto the frozen cursor.
-    pointer_.updateW3C(orientation[0], orientation[1], orientation[2], dt);
-    bool centre = false;
-    bool align = false;
-    Napi::Value controls = frame.Get("controls");
-    if(controls.IsObject())
-    {
-      centre = flagAt(controls.As<Napi::Object>(), "centre", false);
-      align = flagAt(controls.As<Napi::Object>(), "align", false);
-    }
-    if(centre && !centreHeld_)
-      pointer_.center(0.0);
-    if(align && !alignHeld_)
-      pointer_.beginAlign();
-    else if(!align && alignHeld_)
-      pointer_.endAlign();
-    centreHeld_ = centre;
-    alignHeld_ = align;
-
+  void updatePointing(const Frame& frame, double seconds)
+  {
+    const auto& [alpha, beta, gamma] = frame.orientation;
+    pointer_.updateW3C(alpha, beta, gamma, seconds);
     dome_.update(pointer_.direction);
     screen_.update(pointer_.direction);
-
-    // ## a raise or a drop of the arm, from the pointing elevation in degrees
+    // A raise or a drop of the arm, in degrees.
     sweep_.update(pointer_.elevation);
+  }
 
-    // ## touch
-    Napi::Value touchesValue = frame.Get("touches");
-    int touchCount = 0;
-    double primary[2] = {0, 0};
-    double secondary[2] = {0, 0};
-    if(touchesValue.IsArray())
+  void updateTouch(const Frame& frame)
+  {
+    // The touch surface stands for a button. Rhythm reads each touch, because
+    // Button reports a tap late and joins the quick ones into one double tap.
+    const int button = frame.touched() ? 1 : 0;
+    button_.update(button);
+    rhythm_.update(button);
+    ribbon_.update(frame.primary.x, frame.touched());
+    brushRubX_.update(frame.primary.x);
+    brushRubY_.update(frame.primary.y);
+
+    const bool pair = frame.touchCount > 1;
+    // A new pair of fingers starts with reset(), so that the first update takes
+    // the reference. anchor() would keep the geometry of the previous pair.
+    if(pair && !pairHeld_)
+      multitouch_.reset();
+    if(pair)
+      multitouch_.update(frame.primary, frame.secondary);
+    pairHeld_ = pair;
+  }
+
+  // A gesture that phrases can name, and whether it happens in this tick.
+  struct PhraseInput
+  {
+    const char* name;
+    bool (*happens)(const Bank&);
+  };
+
+  // True on the tick where a jab or a sweep starts in this direction.
+  template <typename Detector>
+  static bool fires(const Detector& detector, int direction)
+  {
+    return detector.trigger && detector.direction == direction;
+  }
+
+  // Gestures without duration.
+  static const std::array<PhraseInput, 11>& phraseEvents()
+  {
+    static const std::array<PhraseInput, 11> events{{
+        {"jabX+", [](const Bank& bank) { return fires(bank.jab_.x, 1); }},
+        {"jabX-", [](const Bank& bank) { return fires(bank.jab_.x, -1); }},
+        {"jabY+", [](const Bank& bank) { return fires(bank.jab_.y, 1); }},
+        {"jabY-", [](const Bank& bank) { return fires(bank.jab_.y, -1); }},
+        {"jabZ+", [](const Bank& bank) { return fires(bank.jab_.z, 1); }},
+        {"jabZ-", [](const Bank& bank) { return fires(bank.jab_.z, -1); }},
+        {"sweepUp", [](const Bank& bank) { return fires(bank.sweep_, 1); }},
+        {"sweepDown", [](const Bank& bank) { return fires(bank.sweep_, -1); }},
+        {"tap", [](const Bank& bank) { return bank.button_.tap > 0; }},
+        {"doubletap", [](const Bank& bank) { return bank.button_.doubleTap > 0; }},
+        {"tripletap", [](const Bank& bank) { return bank.button_.tripleTap > 0; }},
+    }};
+    return events;
+  }
+
+  // Gestures that last, which a phrase can hold.
+  static const std::array<PhraseInput, 2>& phraseStates()
+  {
+    static const std::array<PhraseInput, 2> states{{
+        {"touch", [](const Bank& bank) { return bank.button_.press; }},
+        {"still", [](const Bank& bank) { return bank.stillness_.still; }},
+    }};
+    return states;
+  }
+
+  void updatePhrase()
+  {
+    // symbol() returns the id of a name that is already registered.
+    for(const PhraseInput& event : phraseEvents())
+      if(event.happens(*this))
+        phrase_.event(phrase_.symbol(event.name));
+    for(const PhraseInput& state : phraseStates())
     {
-      Napi::Array touches = touchesValue.As<Napi::Array>();
-      touchCount = static_cast<int>(touches.Length());
-      if(touchCount > 0)
-        pairAt(touches, 0, primary);
-      if(touchCount > 1)
-        pairAt(touches, 1, secondary);
+      if(state.happens(*this))
+        phrase_.press(phrase_.symbol(state.name));
+      else
+        phrase_.release(phrase_.symbol(state.name));
     }
-
-    const bool touched = touchCount > 0;
-    // The touch surface as a button, which is also what drives the rhythm
-    // descriptor: a phone has no discrete key to tap.
-    button_.update(touched ? 1 : 0);
-    rhythm_.update(button_.tap > 0 ? 1 : 0);
-    ribbon_.update(primary[0], touched);
-    brushRubX_.update(primary[0]);
-    brushRubY_.update(primary[1]);
-
-    if(touchCount > 1)
-    {
-      if(!pairHeld_)
-      {
-        // reset() rather than anchor(): anchoring here would capture the
-        // reference geometry *before* the first update of this pair has computed
-        // one, pinning `scale` to a zero reference for the whole gesture.
-        // update() takes the reference itself on the first frame after a reset.
-        multitouch_.reset();
-        pairHeld_ = true;
-      }
-      multitouch_.update(
-          puara_gestures::Coord2D{primary[0], primary[1]},
-          puara_gestures::Coord2D{secondary[0], secondary[1]});
-    }
-    else
-    {
-      pairHeld_ = false;
-    }
-
-    // ## sequences: the surface's inputs since the last tick, and the gestures
-    // of this one
-    combo_.update();
-    updatePhrase(touched);
-
-    return describe(env, touchCount);
+    phrase_.update();
   }
 
   // `trigger` comes last, so a patch that waits for it has already received the
@@ -620,7 +624,7 @@ private:
 
   // One object per tick. Keys are the OSC leaf names the bridge emits, so the
   // namespace and this function are read side by side.
-  Napi::Object describe(Napi::Env env, int touchCount)
+  Napi::Object describe(Napi::Env env, const Frame& frame)
   {
     const auto shake = shake_.current_value();
     const auto jab = jab_.current_value();
@@ -685,6 +689,8 @@ private:
             "orientation", Fields(env)
                                .num("tilt", tiltRoll_.current_tilt_value())
                                .num("roll", tiltRoll_.current_roll_value()))
+        .num("tilt", tiltAngle_)
+        .num("roll", rollAngle_)
         .group(
             "rhythm", Fields(env)
                           .flag("onset", rhythm_.onset)
@@ -716,14 +722,14 @@ private:
                               .num("angle", multitouch_.angle)
                               .num("distanceDelta", multitouch_.distanceDelta)
                               .num("rotationDelta", multitouch_.rotationDelta)
-                              .flag("engaged", touchCount > 1))
+                              .flag("engaged", frame.touchCount > 1))
         .group(
             "button", Fields(env)
                           .num("count", button_.count)
                           .flag("press", button_.press)
-                          .num("tap", button_.tap)
-                          .num("doubleTap", button_.doubleTap)
-                          .num("tripleTap", button_.tripleTap)
+                          .flag("tap", button_.tap > 0)
+                          .flag("doubleTap", button_.doubleTap > 0)
+                          .flag("tripleTap", button_.tripleTap > 0)
                           .flag("hold", button_.hold)
                           .num("pressTime", button_.pressTime))
         .vec("brush", brushRubX_.brush.value, brushRubY_.brush.value)
@@ -774,6 +780,10 @@ private:
   puara_gestures::MultiTouch multitouch_;
   puara_gestures::Ribbon ribbon_;
   puara_gestures::Tilt_Roll tiltRoll_;
+  puara_gestures::Tilt tilt_;
+  puara_gestures::Roll roll_;
+  double tiltAngle_ = 0.0;
+  double rollAngle_ = 0.0;
   puara_gestures::Button button_;
   puara_gestures::BrushRubDetector brushRubX_;
   puara_gestures::BrushRubDetector brushRubY_;
@@ -787,17 +797,13 @@ private:
   puara_gestures::Combo phrase_;
 
   std::array<int, kComboButtons.size()> buttonSymbols_{};
-  std::array<int, kPhraseEvents.size()> eventSymbols_{};
-  std::array<int, kPhraseStates.size()> stateSymbols_{};
   std::vector<std::string> commandErrors_;
   int direction_ = 5;
 
-  std::chrono::steady_clock::time_point lastUpdate_{};
-  bool timed_ = false;
+  std::optional<std::chrono::steady_clock::time_point> lastUpdate_;
   bool centreHeld_ = false;
-  bool alignHeld_ = false;
 
-  double gravity_[3] = {0, 0, 0};
+  puara_gestures::Coord3D gravity_;
   bool gravitySeeded_ = false;
   bool pairHeld_ = false;
 };

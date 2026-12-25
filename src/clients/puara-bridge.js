@@ -445,7 +445,7 @@ async function bootstrap() {
     }
   }
 
-  // ## gesture-tester branch: the real C++ descriptors, in parallel
+  // ## the C++ descriptors of puara-gestures, in parallel (docs/GESTURE-TESTER.md)
   // One Bank per phone, fed the raw frame at the bridge tick. The JS ports the
   // phones compute are untouched and still go out under `/puara/audience/...`;
   // these land under `/puara/gestures/...` from the same input, so `oscdump`
@@ -453,7 +453,7 @@ async function bootstrap() {
   const { Bank, reason } = loadAddon();
   const banks = new Map(); // player id -> Bank
   // Last value sent per address, so an idle phone does not re-send identical
-  // numbers for ~60 addresses at every tick. Momentary flags bypass this.
+  // numbers for every address at every tick. Momentary flags bypass this.
   const lastNative = new Map();
   let nativeSnapshot = {};
 
@@ -482,11 +482,12 @@ async function bootstrap() {
     return bank;
   }
 
-  // The held buttons and the values of a phone's plugin surface, by name. The
-  // addon reads `centre` and `align` (the constellation surface has both) to
-  // calibrate its Pointer, and the buttons, the d-pad and the left stick of the
-  // gamepad surface for its Combo. `held` tracks them whatever the surface
-  // stream toggle says, but the phone only sends them while that stream is on.
+  // The held buttons and the values of a phone's plugin surface, by name, for
+  // the input() of its bank. The addon reads `centre` and `align` (the
+  // constellation surface has both) to calibrate its Pointer, and the buttons,
+  // the d-pad and the left stick of the gamepad surface for its Combo. `held`
+  // tracks them whatever the surface stream toggle says, but the phone only
+  // sends them while that stream is on.
   function heldControls(id) {
     const state = held.get(id);
     const entry = state && state.surface ? catalogEntry(state.surface) : null;
@@ -514,7 +515,6 @@ async function bootstrap() {
         gyro: player.get('gyro'),
         orientation: player.get('orientation'),
         touches: player.get('touches'),
-        controls: heldControls(id),
       });
 
       nativeSnapshot[id] = outputs;

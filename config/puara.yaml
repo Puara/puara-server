@@ -167,12 +167,11 @@ gestures:
   buttonCountInterval: 200  # ms window for multi-tap
   buttonHoldInterval: 5000  # ms a press must last to count as a hold
 
-# ## gesture-tester branch only
-# Constants for the C++ puara-gestures descriptors the bridge runs. These are
-# separate from the `gestures` block above, which tunes the JS ports the phones
-# compute — both run at once so the two can be compared, and each has its own
-# constants. Every key here is editable live from the dashboard's
-# "puara-gestures constants (C++)" panel.
+# Constants for the C++ puara-gestures descriptors that the bridge runs when the
+# native addon is built (docs/GESTURE-TESTER.md). The `gestures` block above
+# tunes the JS ports that the phones compute. Both run at once so that the two
+# can be compared, and each has its own constants. Every key here is editable
+# live from the "puara-gestures constants (C++)" panel of the dashboard.
 #
 # Defaults are tuned for a phone reporting m/s^2 and deg/s, not for the ESP32
 # ranges the library ships with. Anything omitted falls back to the default in

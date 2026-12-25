@@ -532,7 +532,7 @@ async function main($container) {
       </section>`;
   }
 
-  // gesture-tester branch: what the C++ descriptors are reporting, per phone.
+  // what the C++ descriptors are reporting, per phone.
   function renderNativeReadout() {
     const state = native.state ? native.state.getValues() : null;
 

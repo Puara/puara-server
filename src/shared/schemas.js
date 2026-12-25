@@ -176,7 +176,7 @@ export const globalDescription = {
 
   zones: { type: 'any', default: ['default'] },
 
-  // gesture-tester branch: constants for the C++ descriptors, as one object
+  // constants for the C++ descriptors, as one object
   // rather than a field per constant — this is a test bench and the set changes
   // whenever the library under test does. Keys and ranges: NATIVE_PARAMS in
   // src/shared/native-gestures.js.
@@ -193,7 +193,7 @@ export const bridgeStatusDescription = {
   destinations: { type: 'any', default: [] },
 };
 
-// gesture-tester branch: owned by the bridge, one state for the whole run — what
+// owned by the bridge, one state for the whole run — what
 // the C++ descriptors report per player, so the dashboard can show them without
 // an OSC monitor. A single `any` blob because the shape follows whatever the
 // library under test exposes.
