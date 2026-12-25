@@ -168,7 +168,7 @@ if [ ! -f "${GESTURES_PATH}/include/puara/gestures.h" ]; then
   skip "clone ${GESTURES_REF} beside this repo, or set PUARA_GESTURES_PATH, and rerun"
   skip "git clone --recursive --branch ${GESTURES_REF} https://github.com/Puara/puara-gestures \"${GESTURES_PATH}\""
   skip "the server still runs; there will be no /puara/gestures output"
-elif [ ! -f "${GESTURES_PATH}/3rdparty/IMU_Sensor_Fusion/imu_orientation.cpp" ]; then
+elif [ ! -f "${GESTURES_PATH}/3rdparty/eigen/Eigen/Core" ]; then
   warn "${GESTURES_PATH} is missing its 3rdparty submodule"
   skip "run: git -C '${GESTURES_PATH}' submodule update --init --recursive"
 elif [ "$OS" = darwin ] && ! xcode-select -p >/dev/null 2>&1; then

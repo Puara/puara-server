@@ -150,7 +150,7 @@ if (-not (Test-Path (Join-Path $GesturesPath 'include\puara\gestures.h'))) {
   Skip "clone $GesturesRef beside this repo, or set PUARA_GESTURES_PATH, and rerun"
   Skip "git clone --recursive --branch $GesturesRef https://github.com/Puara/puara-gestures `"$GesturesPath`""
   Skip 'the server still runs; there will be no /puara/gestures output'
-} elseif (-not (Test-Path (Join-Path $GesturesPath '3rdparty\IMU_Sensor_Fusion\imu_orientation.cpp'))) {
+} elseif (-not (Test-Path (Join-Path $GesturesPath '3rdparty\eigen\Eigen\Core'))) {
   Warn "$GesturesPath is missing its 3rdparty submodule"
   Skip "run: git -C `"$GesturesPath`" submodule update --init --recursive"
 } else {
