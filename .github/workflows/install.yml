@@ -1,5 +1,5 @@
 # Runs the install and start scripts the way a person would, on Linux, macOS
-# and Windows: assemble the puara-gestures checkout the addon needs, install,
+# and Windows: clone the puara-gestures version the addon needs, install,
 # check what the installer produced, then start the stack, fetch the pages and
 # stop it (.github/scripts/smoke.mjs).
 #

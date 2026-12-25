@@ -437,7 +437,7 @@ async function bootstrap() {
     }
   }
 
-  // ## gesture-tester branch: the real C++ descriptors, in parallel
+  // ## the C++ descriptors of puara-gestures, in parallel (docs/GESTURE-TESTER.md)
   // One Bank per phone, fed the raw frame at the bridge tick. The JS ports the
   // phones compute are untouched and still go out under `/puara/audience/...`;
   // these land under `/puara/gestures/...` from the same input, so `oscdump`
@@ -445,7 +445,7 @@ async function bootstrap() {
   const { Bank, reason } = loadAddon();
   const banks = new Map(); // player id -> Bank
   // Last value sent per address, so an idle phone does not re-send identical
-  // numbers for ~60 addresses at every tick. Momentary flags bypass this.
+  // numbers for every address at every tick. Momentary flags bypass this.
   const lastNative = new Map();
   let nativeSnapshot = {};
 

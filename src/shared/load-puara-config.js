@@ -52,7 +52,7 @@ const DEFAULTS = {
     // { <surface>: { <param>: value } } — starting settings per plugin
     surfaces: {},
   },
-  // gesture-tester branch: constants for the C++ descriptors the bridge runs
+  // constants for the C++ descriptors the bridge runs
   nativeGestures: NATIVE_PARAM_DEFAULTS,
   // puara-gestures constants; see src/shared/gestures.js
   gestures: {
