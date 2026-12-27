@@ -383,6 +383,18 @@ fractions sit at the bottom. The surface takes the colour of the team at its zon
   (`fr+en`, `fr`, `en`). The middle of the screen shows the zone's name, so
   name the zones in French, or in both languages. The OSC names stay in English.
 
+### `gesture-tester`, the calibrations of the test bench
+
+Shipped as [`surfaces/gesture-tester.js`](../surfaces/gesture-tester.js), on the
+`gesture-tester` branch only. [GESTURE-TESTER.md](GESTURE-TESTER.md) explains what
+the buttons do.
+
+| address | types | value |
+|---|---|---|
+| `/puara/audience/<id>/gesture-tester/tare` | `i` | `1` while a finger is on TARE |
+| `/puara/audience/<id>/gesture-tester/centre` | `i` | `1` while a finger is on CENTRE |
+| `/puara/audience/<id>/gesture-tester/align` | `i` | `1` while a finger is on ALIGN |
+
 ### `xy-pad` — one pad
 
 Shipped as [`surfaces/xy-pad.js`](../surfaces/xy-pad.js), the smallest complete

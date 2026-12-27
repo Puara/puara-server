@@ -98,7 +98,7 @@ segments (`impact/intensity`), arrays become messages with several arguments
 
 Levels are sent when they change, so an idle phone does not repeat every address
 at each tick. Momentary flags (`strike`, `onset`, `offset`, `landed`, `tap`,
-`doubleTap`, `tripleTap`, and the `trigger` of `jabEvent`, `sweep`, `combo`, and
+`doubleTap`, `tripleTap`, `changed`, and the `trigger` of `jabEvent`, `sweep`, `combo`, and
 `phrase`) are true for one `update()` only, so they are sent as a 1 when they
 fire.
 
@@ -118,15 +118,17 @@ A descriptor is wired when a phone browser can measure what it needs:
 | `Spin3D` | gyroscope | in the order of the phone's `gyro` stream (about z, x, and y) |
 | `Tilt_Roll` | total acceleration | sent as `orientation` |
 | `Tilt`, `Roll` | total acceleration and gyroscope | `tilt` and `roll`, the same angles as `orientation`, steadier while the phone moves |
+| `MahonyQuaternionFilter` | total acceleration and gyroscope | the whole orientation, as `mahony/quaternion` (w, x, y, z) and `mahony/ypr` (yaw, pitch, and roll in degrees). The yaw drifts, because the filter has no magnetometer |
 | `MultiTouch` | first two fingers | takes a new reference with each new pair |
 | `Ribbon` | first finger, x | the touch surface read as a strip |
+| `utils::Zones` | first finger, x | the strip divided into `zonesCount` zones. `zones/value` is -1 without a finger |
 | `Button`, `Rhythm` | touch | each touch is an onset, so tapping gives the tempo |
 | `BrushRubDetector` | first finger, x and y | two detectors |
 | `Pointer` | `deviceorientation` angles | calibrated with the `centre` and `align` buttons (see "Pointing") |
 | `PointerSphere`, `PointerPlane` | direction of `Pointer` | a dome (`dome`) and a screen (`screen`), set by the `dome*` and `screen*` constants |
 | `Sweep` | elevation of `Pointer`, in degrees | a raise or a drop of the arm |
 | `Combo` (`combo`), `Numpad` | buttons, d-pad, and left stick of the gamepad surface | sequences such as `236south` (see "Sequences") |
-| `Combo` (`phrase`) | gestures of the other descriptors | sequences such as `sweepUp > sweepDown` (see "Sequences") |
+| `Combo` (`phrase`) | gestures of the other descriptors, and the zones as a group | sequences such as `sweepUp > sweepDown` and `zone3&jabZ+` (see "Sequences") |
 
 `Jab3D` reports twice. `jab` is its `current_value()`, at the address of the JS
 port it is compared with. `jabEvent` gives the events of the library since 1.1.0
@@ -136,9 +138,9 @@ reaches its final value after `trigger`.
 
 The others are not wired:
 
-- **`Heading`** needs the raw reading of the magnetometer. Phones have one, but
-  browsers do not give its reading to web pages. The orientation that the
-  browser fuses from it drives `Pointer`.
+- **`Heading`** and **`ImuCalibration`** need the raw reading of the
+  magnetometer. Phones have one, but browsers do not give its reading to web
+  pages. The orientation that the browser fuses from it drives `Pointer`.
 - **`Breath`** needs a pressure sensor.
 - **`TouchArrayGestureDetector`** reads the separate channels of a capacitive
   strip. How a screen should stand for such a strip is still to be decided.
@@ -146,6 +148,24 @@ The others are not wired:
 The addon estimates gravity with a low-pass filter on
 `accelerationIncludingGravity`, with the coefficient that `src/clients/player.js`
 uses.
+
+### Level and front
+
+The gesture tester surface has the buttons of the calibrations, and draws the
+zones of the strip. Pick `gesture-tester` on the dashboard and turn the surface
+stream on. Any surface with buttons of the same names works too.
+
+- **TARE** (a tap) makes the current pose of the phone the level one, for
+  `orientation`, `tilt`, `roll`, and `mahony`. Their tilt and pitch become 0, and
+  their roll becomes the one of a phone that lies flat (PI/2 for `orientation`
+  and `roll`, 0 for `mahony/ypr`). To return to the normal angles, lay the phone
+  flat and tap TARE again.
+- **CENTRE** (a tap) also sets the yaw of `mahony/ypr` to 0. Tap TARE first,
+  because it can change the yaw.
+
+To check the axes of the filter, lay the phone flat with its screen up, then tap
+TARE and CENTRE. The yaw has to grow when the phone turns counterclockwise, the
+pitch when its right edge goes down, and the roll when its top edge goes up.
 
 ### Pointing
 
@@ -178,7 +198,10 @@ of the library explains the notation, the timing, and the limits.
   with buttons of these names works the same way.
 - **`phrase`** reads gestures: `jabX+`, `jabX-`, `jabY+`, `jabY-`, `jabZ+`,
   `jabZ-`, `sweepUp`, `sweepDown`, `tap`, `doubletap`, and `tripletap`, which
-  have no duration, and `touch` and `still`, which can be held (`[touch]`).
+  have no duration, and `touch` and `still`, which can be held (`[touch]`). The
+  zone of the first finger is a group of states, `zone0` to `zone7` from the
+  left. In `zone3&jabZ+`, the jab can come at any time while the finger stays in
+  zone 3. A finger on a button of the surface is in a zone too.
 
 The commands are in the `comboCommands` and `phraseCommands` blocks of
 `config/puara.yaml`, written `name: "sequence"`. The first one has priority. A
@@ -192,8 +215,14 @@ The `combo*` and `phrase*` constants tune the timing live. The defaults of
 `Combo` are starting points for a stick and buttons, and playing here is the way
 to find better ones.
 
-`trigger` is the last message of a command, so `name`, `index`, and `speed` have
-already arrived. They are sent on change, like every level: a command played
+`values` holds the values of the first four steps of the command, and 0 for the
+steps it does not have. A zone has the height of the finger as its value, from 0
+at the top to 1 at the bottom, in place of the pressure that an instrument would
+give. The other inputs have the value 1, and a diagonal that the player skipped
+has 0.
+
+`trigger` is the last message of a command, so `name`, `index`, `speed`, and
+`values` have already arrived. They are sent on change, like every level: a command played
 twice sends its `trigger` and its `count` twice, and its `name` once.
 
 The bridge passes each change of the surface to `Combo` when it arrives, and

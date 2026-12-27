@@ -320,6 +320,8 @@ What the phone draws is chosen live in the dashboard's *Touch surface* panel
   analogue sticks, L1/L2/R1/R2 at the top, Select/Start in the middle.
 - **`domedoom`** — the controller for Domedoom: the PlayStation pad cut down
   to the left stick, □ ✕ ○, L1, R1 and Start, tiled over the whole screen.
+- **`gesture-tester`**: the calibrations and the zones of the
+  [puara-gestures test bench](docs/GESTURE-TESTER.md).
 - **`xy-pad`** — one big pad: the finger's position and whether it is down. The
   smallest complete example, meant to be copied.
 - **anything in `surfaces/local/`** — your own. Every surface except the
@@ -427,6 +429,7 @@ src/
 surfaces/                     # touch surface plugins — guide in surfaces/README.md
 ├── domedoom.js               # the Domedoom controller (+ domedoom/domedoom.css)
 ├── gamepad.js                # the virtual gamepad (+ gamepad/: geometry, view, css)
+├── gesture-tester.js         # calibrations and zones for the puara-gestures test bench
 ├── xy-pad.js                 # the smallest complete example
 └── local/                    # your own surfaces, ignored by git
 native/                       # optional: the puara-gestures C++ addon

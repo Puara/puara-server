@@ -6,7 +6,7 @@ all, and switching applies live to every phone.
 
 | Folder | What goes there |
 |---|---|
-| `surfaces/` | the surfaces shipped with puara-server: `constellation.js`, `domedoom.js`, `gamepad.js`, `xy-pad.js` |
+| `surfaces/` | the surfaces shipped with puara-server: `constellation.js`, `domedoom.js`, `gamepad.js`, `gesture-tester.js`, `xy-pad.js` |
 | `surfaces/local/` | **your own.** Ignored by git, so a work in progress stays on your machine until you contribute it. A file here with the same name as a shipped one replaces it. |
 
 `regions`, the coloured split, is built in rather than a file: it defines
@@ -152,6 +152,9 @@ working.
   tiled over the whole screen, in one self-contained file (plus
   [`domedoom/domedoom.css`](domedoom/domedoom.css)): the one to copy for a
   game that needs a few big buttons and a stick.
+
+- [`gesture-tester.js`](gesture-tester.js): three buttons and a strip, for the
+  [puara-gestures test bench](../docs/GESTURE-TESTER.md).
 
 ## Contributing one back
 

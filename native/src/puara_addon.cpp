@@ -6,15 +6,16 @@
 // emits over OSC and publishes for the dashboard. The descriptors time
 // themselves from the C++ monotonic clock, so a Bank must be fed in real time.
 //
-// A phone browser gives no raw magnetometer reading, which rules out Heading,
-// and phones have no pressure sensor, which rules out Breath. The orientation
+// A phone browser gives no raw magnetometer reading, which rules out Heading and
+// ImuCalibration, and phones have no pressure sensor, which rules out Breath. The orientation
 // that the browser fuses from the phone's sensors (the deviceorientation angles)
 // drives Pointer, its dome and screen projections, and Sweep.
 //
 // Combo runs twice. `combo` reads the buttons and the stick of the phone's
 // surface, which the bridge passes to input() as they arrive, because the tick
 // is too slow for the 50 ms of a chord. `phrase` reads gestures of the other
-// descriptors at the tick, with longer times.
+// descriptors at the tick, with longer times, and the zone of the first finger,
+// which is a group of states.
 //
 // "Add a descriptor" in docs/GESTURE-TESTER.md lists the places to edit.
 
@@ -137,6 +138,10 @@ Frame readFrame(const Napi::Object& object)
 constexpr std::array<const char*, 10> kComboButtons{
     "south", "east", "west", "north", "l1", "r1", "l2", "r2", "select", "start"};
 
+// Zones that phrases can name, from zone0 to zone7. `zonesCount` chooses how many
+// of them the screen has.
+constexpr int kMaxZones = 8;
+
 const char* describeError(int error)
 {
   using puara_gestures::Combo;
@@ -195,21 +200,13 @@ public:
     return vec(key, v.x, v.y, v.z);
   }
 
-  Fields& vec(const char* key, double x, double y)
+  template <typename... Numbers>
+    requires(std::is_arithmetic_v<Numbers> && ...)
+  Fields& vec(const char* key, Numbers... numbers)
   {
-    Napi::Array array = Napi::Array::New(env_, 2);
-    array.Set(0u, Napi::Number::New(env_, x));
-    array.Set(1u, Napi::Number::New(env_, y));
-    object_.Set(key, array);
-    return *this;
-  }
-
-  Fields& vec(const char* key, double x, double y, double z)
-  {
-    Napi::Array array = Napi::Array::New(env_, 3);
-    array.Set(0u, Napi::Number::New(env_, x));
-    array.Set(1u, Napi::Number::New(env_, y));
-    array.Set(2u, Napi::Number::New(env_, z));
+    Napi::Array array = Napi::Array::New(env_, sizeof...(numbers));
+    uint32_t i = 0;
+    (array.Set(i++, Napi::Number::New(env_, static_cast<double>(numbers))), ...);
     object_.Set(key, array);
     return *this;
   }
@@ -258,6 +255,7 @@ public:
       phrase_.symbol(event.name, puara_gestures::Combo::Event);
     for(const PhraseInput& state : phraseStates())
       phrase_.symbol(state.name, puara_gestures::Combo::State);
+    zoneGroup_ = phrase_.group("zone", kMaxZones);
 
     if(info.Length() > 0 && info[0].IsObject())
     {
@@ -320,6 +318,9 @@ private:
     readInto(params, "rhythmTimeout", rhythm_.timeout);
     readInto(params, "ribbonTapMaxTime", ribbon_.tapMaxTime);
     readInto(params, "ribbonTapMaxTravel", ribbon_.tapMaxTravel);
+    readInto(params, "zonesCount", zones_.count);
+    zones_.count = std::clamp(zones_.count, 1, kMaxZones);
+    readInto(params, "zonesHysteresis", zones_.hysteresisRatio);
 
     // One control per 3-axis descriptor: the phone has no reason to tune an axis
     // on its own, and the dashboard would need three widgets to say so.
@@ -409,20 +410,40 @@ private:
     if(info.Length() < 1 || !info[0].IsObject())
       throw Napi::TypeError::New(info.Env(), "input(controls) expects an object");
     const Napi::Object controls = info[0].As<Napi::Object>();
+    calibrateLevel(controls);
     calibratePointer(controls);
     playCombo(controls);
     return info.Env().Undefined();
   }
 
+  // A press of `tare` makes the current pose of the phone the level one. The
+  // pointer keeps its own calibration.
+  void calibrateLevel(const Napi::Object& controls)
+  {
+    const bool tare = flagAt(controls, "tare", false);
+    if(tare && !tareHeld_)
+    {
+      tiltRoll_.tare();
+      tilt_.tare();
+      roll_.tare();
+      mahony_.tare();
+    }
+    tareHeld_ = tare;
+  }
+
   // Browsers start alpha at an arbitrary heading, so Pointer needs a
-  // calibration. A press of `centre` gives the current direction azimuth 0.
-  // Holding `align` freezes the output, and its release maps the phone's aim
-  // onto the frozen cursor.
+  // calibration, and so does a filter without a magnetometer. A press of
+  // `centre` gives the current direction azimuth 0 and yaw 0. Holding `align`
+  // freezes the pointer, and its release maps the phone's aim onto the frozen
+  // cursor.
   void calibratePointer(const Napi::Object& controls)
   {
     const bool centre = flagAt(controls, "centre", false);
     if(centre && !centreHeld_)
+    {
       pointer_.center(0.0);
+      mahony_.center();
+    }
     centreHeld_ = centre;
 
     const bool align = flagAt(controls, "align", false);
@@ -466,7 +487,7 @@ private:
     updateTouch(frame);
     // The inputs of the surface since the last tick, then the gestures of this one.
     combo_.update();
-    updatePhrase();
+    updatePhrase(frame);
     return describe(env, frame);
   }
 
@@ -514,6 +535,7 @@ private:
     tiltRoll_.update(frame.accel);
     tiltAngle_ = tilt_.tilt(frame.accel, frame.rotationRate(), seconds);
     rollAngle_ = roll_.roll(frame.accel, frame.rotationRate(), seconds);
+    mahony_.startOrUpdate({frame.accel, frame.rotationRate(), {}}, seconds, true);
   }
 
   void updatePointing(const Frame& frame, double seconds)
@@ -534,6 +556,11 @@ private:
     button_.update(button);
     rhythm_.update(button);
     ribbon_.update(frame.primary.x, frame.touched());
+    // No finger, no zone: the next touch starts again without hysteresis.
+    if(frame.touched())
+      zones_.update(frame.primary.x);
+    else
+      zones_.reset();
     brushRubX_.update(frame.primary.x);
     brushRubY_.update(frame.primary.y);
 
@@ -590,7 +617,7 @@ private:
     return states;
   }
 
-  void updatePhrase()
+  void updatePhrase(const Frame& frame)
   {
     // symbol() returns the id of a name that is already registered.
     for(const PhraseInput& event : phraseEvents())
@@ -603,11 +630,13 @@ private:
       else
         phrase_.release(phrase_.symbol(state.name));
     }
+    // The height of the finger stands for the pressure of an instrument.
+    phrase_.set(zoneGroup_, zones_.value, phrase_.now(), frame.primary.y);
     phrase_.update();
   }
 
   // `trigger` comes last, so a patch that waits for it has already received the
-  // name and the speed of the command.
+  // name, the speed, and the values of the command.
   static Fields describeCombo(Napi::Env env, const puara_gestures::Combo& combo)
   {
     Fields fields(env);
@@ -618,6 +647,7 @@ private:
         .num("count", combo.count)
         .num("progress", combo.progress)
         .num("progressIndex", combo.progressIndex)
+        .vec("values", combo.value(0), combo.value(1), combo.value(2), combo.value(3))
         .flag("trigger", combo.trigger);
     return fields;
   }
@@ -628,6 +658,9 @@ private:
   {
     const auto shake = shake_.current_value();
     const auto jab = jab_.current_value();
+    const puara_gestures::Quaternion q = mahony_.getQuaternion();
+    double rollDegrees = 0.0, pitchDegrees = 0.0, yawDegrees = 0.0;
+    mahony_.getEulerDegrees(rollDegrees, pitchDegrees, yawDegrees);
 
     Fields out(env);
     out.vec("shake", shake.x, shake.y, shake.z)
@@ -692,6 +725,10 @@ private:
         .num("tilt", tiltAngle_)
         .num("roll", rollAngle_)
         .group(
+            "mahony", Fields(env)
+                          .vec("quaternion", q.w, q.x, q.y, q.z)
+                          .vec("ypr", yawDegrees, pitchDegrees, rollDegrees))
+        .group(
             "rhythm", Fields(env)
                           .flag("onset", rhythm_.onset)
                           .num("onsetCount", rhythm_.onsetCount)
@@ -713,6 +750,8 @@ private:
                           .num("direction", ribbon_.direction)
                           .flag("touched", ribbon_.touched)
                           .flag("tap", ribbon_.tap))
+        .group(
+            "zones", Fields(env).num("value", zones_.value).flag("changed", zones_.changed))
         .group(
             "multitouch", Fields(env)
                               .num("distance", multitouch_.distance)
@@ -779,11 +818,13 @@ private:
   puara_gestures::Rhythm rhythm_;
   puara_gestures::MultiTouch multitouch_;
   puara_gestures::Ribbon ribbon_;
+  puara_gestures::utils::Zones zones_;
   puara_gestures::Tilt_Roll tiltRoll_;
   puara_gestures::Tilt tilt_;
   puara_gestures::Roll roll_;
   double tiltAngle_ = 0.0;
   double rollAngle_ = 0.0;
+  puara_gestures::MahonyQuaternionFilter mahony_;
   puara_gestures::Button button_;
   puara_gestures::BrushRubDetector brushRubX_;
   puara_gestures::BrushRubDetector brushRubY_;
@@ -797,10 +838,12 @@ private:
   puara_gestures::Combo phrase_;
 
   std::array<int, kComboButtons.size()> buttonSymbols_{};
+  int zoneGroup_ = -1;
   std::vector<std::string> commandErrors_;
   int direction_ = 5;
 
   std::optional<std::chrono::steady_clock::time_point> lastUpdate_;
+  bool tareHeld_ = false;
   bool centreHeld_ = false;
 
   puara_gestures::Coord3D gravity_;

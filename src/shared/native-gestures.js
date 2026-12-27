@@ -30,6 +30,8 @@ export const NATIVE_PARAMS = [
   { key: 'rhythmTimeout', label: 'rhythm: timeout (ms)', min: 100, max: 10000, step: 100, default: 3000 },
   { key: 'ribbonTapMaxTime', label: 'ribbon: tap window (ms)', min: 10, max: 2000, step: 10, default: 250 },
   { key: 'ribbonTapMaxTravel', label: 'ribbon: tap travel', min: 0, max: 1, step: 0.01, default: 0.05 },
+  { key: 'zonesCount', label: 'zones: number across the screen', min: 1, max: 8, step: 1, default: 4 },
+  { key: 'zonesHysteresis', label: 'zones: margin at the edges (share of a zone)', min: 0, max: 0.49, step: 0.01, default: 0.2 },
   { key: 'shakeThreshold', label: 'shake: threshold (m/s²)', min: 0, max: 50, step: 0.1, default: 0.1 },
   { key: 'jabThreshold', label: 'jab: threshold (m/s²)', min: 0, max: 100, step: 0.5, default: 5 },
   { key: 'buttonCountInterval', label: 'button: count window (ms)', min: 50, max: 2000, step: 10, default: 200 },
@@ -67,7 +69,8 @@ export const NATIVE_PARAMS = [
 // Commands of the two Combo descriptors, { name: sequence }, in the notation of
 // docs/combo.md in puara-gestures. The first one has priority. A block in
 // config/puara.yaml replaces the whole list. The names a sequence can use are
-// in kComboButtons, phraseEvents() and phraseStates() (native/src/puara_addon.cpp).
+// in kComboButtons, phraseEvents() and phraseStates() (native/src/puara_addon.cpp),
+// and phrases also have zone0 to zone7.
 export const NATIVE_COMMANDS = {
   comboCommands: {
     shoryuken: '623south',
@@ -81,6 +84,8 @@ export const NATIVE_COMMANDS = {
     raisedrop: 'sweepUp > sweepDown',
     jabdouble: 'jabX+ > doubletap',
     holdjab: '[touch] > jabY+',
+    slide: 'zone0 > zone3',
+    zonejab: 'zone3&jabZ+',
   },
 };
 
@@ -94,7 +99,7 @@ export const NATIVE_PARAM_DEFAULTS = {
 // because the interesting event is the transition and a 30 Hz tick can carry a
 // true and its own false inside one frame. A new flag of this kind needs its
 // name here, and the addon has to report it as a boolean.
-const MOMENTARY = new Set(['strike', 'onset', 'offset', 'landed', 'tap', 'doubleTap', 'tripleTap', 'trigger']);
+const MOMENTARY = new Set(['strike', 'onset', 'offset', 'landed', 'tap', 'doubleTap', 'tripleTap', 'trigger', 'changed']);
 
 // Walks whatever the addon returned into flat OSC-ready entries. A descriptor
 // added to the C++ side shows up as soon as the addon reports it.

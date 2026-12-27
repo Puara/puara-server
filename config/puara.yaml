@@ -113,6 +113,8 @@ touch:
   #             shoulders, select/start), like an emulator's touch overlay
   #   domedoom = the controller for Domedoom: left stick, □ ✕ ○, L1, R1,
   #             start, tiled over the whole screen
+  #   gesture-tester = tare, centre and align buttons, and a strip of zones,
+  #             for the puara-gestures (C++) panel
   #   xy-pad  = one big pad: finger position and press
   #   or the name of any file in surfaces/ or surfaces/local/ (your own
   #   surfaces — see surfaces/README.md). An unknown name falls back to
@@ -192,6 +194,8 @@ nativeGestures:
   rhythmTimeout: 3000          # ms without a tap before the beat estimate resets
   ribbonTapMaxTime: 250
   ribbonTapMaxTravel: 0.05
+  zonesCount: 4                # zones across the width of the screen (1 to 8)
+  zonesHysteresis: 0.2         # margin to leave a zone, as a share of its width
   shakeThreshold: 0.1
   jabThreshold: 5
   buttonCountInterval: 200
@@ -236,11 +240,14 @@ nativeGestures:
     chord: "west&north"
     dash: "66"
   # phraseCommands names jabX+, jabX-, jabY+, jabY-, jabZ+, jabZ-, sweepUp,
-  # sweepDown, tap, doubletap, tripletap, touch and still.
+  # sweepDown, tap, doubletap, tripletap, touch and still, and zone0 to zone7
+  # (the zone of the first finger, from the left).
   phraseCommands:
     raisedrop: "sweepUp > sweepDown"
     jabdouble: "jabX+ > doubletap"
     holdjab: "[touch] > jabY+"
+    slide: "zone0 > zone3"
+    zonejab: "zone3&jabZ+"
 
 # Dome sections. Each zone gets its own QR code (player URL + ?zone=<name>).
 # A plain QR (no param) lands in "default".
